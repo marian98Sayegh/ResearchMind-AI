@@ -23,13 +23,74 @@ ResearchMind AI is an autonomous research assistant built from nine cooperating 
 | ![Fixture demo overview](docs/images/demo-overview.png) | ![My projects](docs/images/my-projects.png) |
 
 ## Architecture
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 28, "rankSpacing": 48, "padding": 10}}}%%
+flowchart TB
+  subgraph CLIENTS["1 · Clients"]
+    direction LR
+    UI["<b>Dashboard</b><br/>React · TypeScript"]
+    N8N["<b>n8n schedule</b><br/>daily, optional"]
+  end
+
+  subgraph APIS["2 · Two FastAPI processes"]
+    direction LR
+    ACC["<b>Accounts API</b><br/>:8767 · cookie + CSRF"]
+    SCH["<b>Scheduler API</b><br/>:8765 · bearer token"]
+  end
+
+  CTL["<b>3 · Controller (orchestrator)</b><br/>the only writer<br/>approval · quotas · budget · cache"]
+
+  subgraph PIPE["4 · Agent pipeline, one research cycle"]
+    direction TB
+    R["<b>Research</b><br/>search, de-duplicate"] --> A["<b>Analysis</b><br/>claims with verbatim quotes"]
+    A --> V["<b>Verification</b><br/>code checks, then model"]
+    V --> X["<b>Redundancy and contradiction</b><br/>bounded debate"]
+    X --> S["<b>Synthesis</b><br/>structured statements"]
+    S --> REP["<b>Report</b><br/>cites PASS verdicts only"]
+  end
+
+  subgraph MODELS["5 · Model routing"]
+    direction TB
+    ROUTE["<b>Router</b><br/>per agent · no fallback"]
+    OLL["<b>Ollama</b><br/>local, $0 (default)"]
+    PAID["<b>Paid provider</b><br/>off · approved · capped"]
+    ROUTE --> OLL
+    ROUTE -.-> PAID
+  end
+
+  subgraph DATA["6 · Sources and memory"]
+    direction TB
+    SRC["<b>Free sources</b><br/>OpenAlex · arXiv"]
+    DB[("<b>PostgreSQL + pgvector</b><br/>projects, evidence, claims,<br/>verdicts, reports, cache")]
+  end
+
+  UI -->|"cookie"| ACC
+  N8N -->|"token"| SCH
+  ACC --> CTL
+  SCH --> CTL
+  CTL -->|"run cycle"| PIPE
+  PIPE -.->|"analysis, verification,<br/>synthesis"| MODELS
+  PIPE -->|"search, then commit<br/>in one transaction"| DATA
+
+  classDef client fill:#dbeafe,stroke:#2563eb,color:#0f172a
+  classDef api fill:#ede9fe,stroke:#7c3aed,color:#0f172a
+  classDef core fill:#fef3c7,stroke:#d97706,color:#0f172a
+  classDef agent fill:#dcfce7,stroke:#16a34a,color:#0f172a
+  classDef model fill:#fce7f3,stroke:#db2777,color:#0f172a
+  classDef data fill:#e0f2fe,stroke:#0369a1,color:#0f172a
+  class UI,N8N client
+  class ACC,SCH api
+  class CTL core
+  class R,A,V,X,S,REP agent
+  class ROUTE,OLL,PAID model
+  class DB,SRC data
+  style CLIENTS fill:none,stroke:#94a3b8,stroke-dasharray:4 3
+  style APIS fill:none,stroke:#94a3b8,stroke-dasharray:4 3
+  style PIPE fill:none,stroke:#94a3b8,stroke-dasharray:4 3
+  style MODELS fill:none,stroke:#94a3b8,stroke-dasharray:4 3
+  style DATA fill:none,stroke:#94a3b8,stroke-dasharray:4 3
 ```
-Dashboard (React/Vite, :5173) ── cookie session ──► Accounts API (FastAPI, role=accounts, :8767)
-n8n daily schedule (Docker)  ── scheduler token ──► Scheduler API (FastAPI, role=scheduler, :8765)
-                                                          │            both: Controller (the only writer)
-                              PostgreSQL 16 + pgvector (:5433) ◄───────┘   gates · leases · budgets · quotas · cache
-                              Research → Analysis → Verification → Debate → Synthesis (roles are pure functions; ports for sources/models)
-```
+The Controller is the only component that changes state, so no endpoint, script or agent can bypass the approval, quota and budget gates. Agent roles are pure functions behind ports for sources and models; PostgreSQL is the single source of truth. Per-diagram detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - **Synthetic demo data and security fixtures:** [docs/DEMO_DATA.md](docs/DEMO_DATA.md)
 - **Full architecture notes with diagrams and screenshots:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - **Accounts** (Argon2id, verified email, server-side sessions, CSRF, per-user ownership): [docs/ACCOUNTS.md](docs/ACCOUNTS.md)
