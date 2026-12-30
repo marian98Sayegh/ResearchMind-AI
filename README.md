@@ -6,6 +6,16 @@ A local, autonomous multi-agent academic research platform: it searches free sou
 
 Status: working local system, not a deployed service. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md) before relying on it.
 
+## Project Demo
+
+[![Watch the ResearchMind AI promotional film (57 seconds, narrated)](docs/images/promo-thumbnail.jpg)](https://github.com/marian98Sayegh/ResearchMind-AI/releases/tag/v2.1-demo-video)
+
+**[▶ Watch the 57-second narrated film](https://github.com/marian98Sayegh/ResearchMind-AI/releases/tag/v2.1-demo-video)** ([direct MP4 download, 1080p, about 71 MB](https://github.com/marian98Sayegh/ResearchMind-AI/releases/download/v2.1-demo-video/ResearchMind_AI_promo_narrated.mp4)). The video is attached to a GitHub Release so the repository itself stays small.
+
+ResearchMind AI is an autonomous research assistant built from nine cooperating AI agents: an Orchestrator that plans the work, and specialists that search free scholarly sources, read papers, verify every claim against its evidence, compare and challenge findings, and write the final report. Each finding in that report traces back to a cited source and a recorded verification verdict, and anything unsupported is flagged instead of presented as fact. Projects, evidence, verdicts and reports are kept in a persistent PostgreSQL memory, so scheduled runs pick up where the last one stopped and reuse earlier results instead of repeating work.
+
+*The film is an original animation. Its story, characters, scenes, score and narration are illustrative and contain no real research data. Created by Marian Sayegh.*
+
 ![ResearchMind landing page](docs/images/landing.png)
 
 | Fixture demo (synthetic data) | My projects (test account) |
