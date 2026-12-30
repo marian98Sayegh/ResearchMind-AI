@@ -1,0 +1,4 @@
+-r requirements.txt
+-r requirements-live.txt  # the offline SDK-compatibility test (tests/integration/test_stage6.py) imports it; no key is ever used
+pytest>=9.0.3,<10
+httpx>=0.27,<1  # FastAPI TestClient and the local smoke scripts

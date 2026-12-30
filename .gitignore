@@ -1,0 +1,23 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+*.log
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo
+frontend/coverage/
+
+# Provider API keys (backend only, never committed)
+.secrets/
+backups/
+
+# Local test mailbox (simulated emails; holds one-time links)
+.mailbox/
+.run/
+.e2e/
+frontend/test-results/
+frontend/playwright-report/

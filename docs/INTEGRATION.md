@@ -1,0 +1,28 @@
+# Integration requirements: React dashboard and n8n (local only)
+
+Contract: `docs/openapi.json`. Local base URLs: the browser dashboard uses the accounts API (`http://localhost:8767`, cookie sessions); n8n uses the scheduler API (`http://127.0.0.1:8765`, project-scoped scheduler tokens only); see `docs/ACCOUNTS.md`. Nothing here is deployed. The bearer-token rules below apply to the scheduler API and the fixture demo.
+
+## Common rules
+- **Auth:** `Authorization: Bearer <token>` on every call except `GET /healthz`. Issue one token per client with `scripts/make_api_token.py <user>`; use separate users/tokens for the dashboard and for n8n so each can be revoked or limited on its own. A user sees only the projects it created.
+- **Idempotency:** every `POST` needs `Idempotency-Key` (8-128 chars of `A-Za-z0-9._:-`). Generate one per user intent, reuse it on retries (network error, timeout, 429, 5xx), never reuse it for a different request (that gives `409`). Replays return the original answer. For runs the key identifies the cycle: retrying the same key returns the same `run_id` (`200`), never a second run.
+- **Errors** are `{"error": "<code>"}` (validation: plus `fields[{loc,type}]`). Codes: `not_found` (unknown project, someone else's project, unknown run), `invalid_state` / `stale_lease` / `budget_exceeded` / `report_invalid` (409), `invalid_request` (400/422), `rate_limited` (429 with `Retry-After` seconds), `worker_pool_busy` (429), `local_model_unavailable` (503, nothing was started), `request_too_large` (413), `invalid_host` (400), `internal_error` (500). Never parse messages; branch on the code and status.
+- **Rate limits:** honour `Retry-After`. Defaults: 300 requests/min per address, 120/min per user, 6 run starts/min per user. Poll run status no faster than every 2-5 s with backoff.
+- **Plans:** only local free plans are accepted: `budget_microusd = 0`, `approved_sources` within `openalex`, `arxiv`. A run needs a plan approved by its owner (`POST .../plan-versions/{n}/decision`).
+- **Honest display (required of every client):** show the `disclosures` array returned with reports and metrics wherever results are shown. Do not rename or reinterpret relation labels: `similar_wording` is not replication, `possible_independent_replication` is a structural match that has NOT been independently confirmed, `candidate_contradiction` is flagged for review, `ambiguous` pairs were kept separate. Show `status` (`draft`/`validated`) and `stale` on reports. Limitations of the current system to keep visible: abstracts only (full text deferred), uncalibrated relation thresholds, statistical acceptance pending.
+
+## React dashboard
+- **CORS:** set `RM_API_CORS_ORIGINS` to the exact dashboard origin (for local development `http://localhost:5173`; anything else must be `https://`). No wildcard is accepted. Responses, including errors, then carry CORS headers for that origin only.
+- **Token handling:** a browser app cannot keep a secret. Do not bake the token into the bundle or commit it. Ask the user to paste it into the session (kept in memory, not `localStorage`), or put a small local backend-for-frontend in front that holds it. No cookies are used, so there is no CSRF surface; do not add cookie auth without revisiting this.
+- **Flow:** create project -> (optional) propose plan version -> owner approves -> start run (`202`) -> poll `GET .../runs/{run_id}` until `committed`, `partial`, `blocked` or `failed` -> `GET .../reports/latest` and `GET .../metrics`. `partial`/`blocked` runs resume on the next start request (use a new key) from the last checkpoint.
+- **Reports** are structured: `statements[]` with `kind` (`finding`, `divergent_finding`, `limitation`, `coverage_note`, `hypothesis`) and `citations[]`; `markdown` is a rendering of the same data. Render `divergent_finding` prominently: it is a candidate contradiction with both findings kept. Do not drop `limitation` or `coverage_note` statements.
+- The API sets `Cache-Control: no-store` and a strict CSP; it serves data only, never pages.
+
+## n8n (existing instance on port 5678 is not touched by this repository)
+- Use the HTTP Request node with a **Header Auth credential** (`Authorization: Bearer ...`) stored in n8n credentials, never in workflow JSON or Code nodes. Keep n8n and the API on the same machine (loopback); do not point n8n at a non-local address without TLS.
+- **Scheduled research:** Schedule Trigger -> `POST /v1/projects/{id}/runs` with `Idempotency-Key` = `run-{{ $now.toFormat('yyyy-MM-dd') }}` (one cycle per day; reruns of the node are harmless) -> Wait -> `GET .../runs/{run_id}` loop until a terminal status -> `GET .../reports/latest` -> notify.
+- **Status handling:** `202` started, `200` duplicate (already running or finished; use the returned `run_id`), `409` not approved/invalid state (stop and alert), `429` wait `Retry-After` then retry with the SAME key, `503` local model down (retry later with the same key), `5xx`/timeouts retry with the same key.
+- The API does not call n8n (no webhooks yet); n8n polls. A webhook/callback design needs its own security review (signing, allow-listed targets) and is out of scope.
+- Do not give n8n the owner token of an interactive user. For scheduled research use a **project-scoped scheduler token** (see `docs/SCHEDULING.md`); approve plans as the owner in the dashboard.
+
+## Not covered yet (later work, listed so nobody assumes otherwise)
+Public exposure or deployment, a reverse proxy, per-token scopes or revocation lists, persistent rate-limit state, multi-process deployment, webhooks, full-text research, calibrated relation thresholds, and statistical acceptance of verification quality.

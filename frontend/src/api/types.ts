@@ -1,0 +1,37 @@
+import type { components } from "./schema";
+
+type S = components["schemas"];
+export type Meta = S["Meta"];
+export type AccountNotice = S["AccountNotice"];
+export type LoginOut = S["LoginOut"];
+export type SessionOut = S["SessionOut"];
+export type AuthUser = S["AuthUser"];
+export type ProjectSummary = S["ProjectSummary"];
+export type ProjectList = S["ProjectList"];
+export type ProjectStatus = S["ProjectStatus"];
+export type PlanVersion = S["PlanVersionOut"];
+export type PlanVersionList = S["PlanVersionList"];
+export type RunSummary = S["RunSummary"];
+export type RunList = S["RunList"];
+export type RunStatus = S["RunStatus"];
+export type Activity = S["Activity"];
+export type TaskActivity = S["TaskActivity"];
+export type Report = S["ReportOut"];
+export type Statement = S["StatementOut"];
+export type ClaimDetail = S["ClaimDetail"];
+export type Contradiction = S["ContradictionOut"];
+export type ContradictionList = S["ContradictionList"];
+export type Metrics = S["MetricsOut"];
+export type Evaluation = S["EvaluationOut"];
+export type Stopping = S["StoppingOut"];
+export type Eligibility = S["EligibilityOut"];
+export type RoutingState = S["RoutingState"];
+export type RoutingVersion = S["RoutingVersionOut"];
+export type RoutingAssignment = S["AssignmentOut"];
+export type ProviderList = S["ProviderList"];
+export type Provider = S["ProviderOut"];
+export type RoutingProposal = { mode: "local" | "cloud" | "hybrid"; assignments: Record<string, RoutingAssignment> };
+type Defaulted = "max_concurrency" | "max_task_retries" | "model_policy";
+/** Fields with server-side defaults are optional on input. */
+export type Plan = Omit<S["Plan"], Defaulted> & Partial<Pick<S["Plan"], Defaulted>>;
+export type CreateProject = { title: string; plan: Plan };

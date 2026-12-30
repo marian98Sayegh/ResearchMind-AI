@@ -1,0 +1,21 @@
+# Isolated V2.1 dev database. Port 5433 (5432 is used by another project). Local-only binding.
+name: ${RM_COMPOSE_PROJECT:-researchmind_v21}
+services:
+  db:
+    image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+    container_name: ${RM_DB_CONTAINER:-rm_v21_db}
+    environment:
+      POSTGRES_USER: ${RM_DB_USER:-rm_admin}
+      POSTGRES_PASSWORD: ${RM_DB_PASSWORD:?copy .env.example to .env}
+      POSTGRES_DB: postgres
+    ports:
+      - "127.0.0.1:${RM_DB_PORT:-5433}:5432"
+    volumes:
+      - rm_v21_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  rm_v21_pgdata:

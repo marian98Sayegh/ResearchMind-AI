@@ -1,0 +1,1 @@
+anthropic>=2.25,<3  # live pilot only; SDK compatibility is verified offline in tests/integration/test_stage6.py

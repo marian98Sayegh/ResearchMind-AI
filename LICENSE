@@ -1,0 +1,17 @@
+Copyright (c) 2026 Marian Sayegh. All rights reserved.
+
+ResearchMind AI V2.1 (the "Work") is a personal portfolio project. It is published for viewing and evaluation only, for example by prospective
+employers, collaborators and reviewers. It is NOT open-source software.
+
+No license or permission is granted, expressly or by implication, to copy, modify, merge, publish, distribute, sublicense, sell, host, deploy, or create
+derivative works of the Work, or to use it in production or for any commercial purpose, without the prior written permission of the copyright holder.
+
+This notice covers only the original material created by Marian Sayegh: the source code, database schemas, documentation, architecture diagrams,
+screenshots and synthetic demo data in this repository. It does not cover third-party software, which remains under its own licenses and copyright; see
+THIRD_PARTY_NOTICES.md. Nothing in this notice restricts the rights that those licenses give you over that third-party software.
+
+Rights that the terms of service of the hosting platform give to other users of that platform (such as viewing the repository) are not affected.
+
+THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE WORK OR ITS USE.
