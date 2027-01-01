@@ -85,129 +85,56 @@ The **Controller** is the orchestrator: it enforces approval, quotas and budget 
 
 ### From request to verified report
 
-1. **Request.** The owner states the question, scope, target, daily cap and a $0 budget, and approves the plan. Nothing runs before approval.
-2. **Eligibility.** The Controller checks the approved plan, remaining quota and that no run is already open.
-3. **Research and reading.** Scout finds and de-duplicates papers; Reader extracts claims with quotes.
-4. **Verification.** Code checks first, then a model verdict per claim.
-5. **Comparison.** Matcher groups repeats; Contrast flags disagreements, which go to a bounded debate and then human review.
-6. **Challenge and synthesis.** Critic challenges weak claims; Author writes statements that name their claim ids.
-7. **Report and commit.** The report is rendered by code from PASS verdicts only, and results, cache and usage commit in one transaction.
-
-<details>
-<summary>Diagram: the nine-agent workflow</summary>
-
-<img src="docs/assets/diagrams/workflow.png" alt="Workflow from research request through eligibility, Scout, Reader, Verifier, Matcher and Contrast, bounded debate, Critic, Author, report, Assessor and Tuner, to commit" width="340">
-
-Editable source: [workflow.mmd](docs/assets/diagrams/workflow.mmd)
-
-</details>
+<table>
+<tr>
+<td width="330" valign="top"><img src="docs/assets/diagrams/workflow.png" alt="Workflow from research request through eligibility, Scout, Reader, Verifier, Matcher and Contrast, bounded debate, Critic, Author, report, Assessor and Tuner, to commit" width="320"></td>
+<td valign="top">
+<b>Read the diagram top to bottom.</b> Green boxes are agents, yellow boxes are gates and human steps.
+<ol>
+<li><b>Request.</b> The owner states the question, scope, target, daily cap and a $0 budget, and approves the plan. Nothing runs before approval.</li>
+<li><b>Eligibility.</b> The Controller checks the approved plan, remaining quota and that no run is already open.</li>
+<li><b>Research and reading.</b> Scout finds and de-duplicates papers; Reader extracts claims with quotes.</li>
+<li><b>Verification.</b> Code checks first, then a model verdict per claim.</li>
+<li><b>Comparison.</b> Matcher groups repeats; Contrast flags disagreements, which go to a bounded debate and then human review.</li>
+<li><b>Challenge and synthesis.</b> Critic challenges weak claims; Author writes statements that name their claim ids.</li>
+<li><b>Report and commit.</b> The report is rendered by code from PASS verdicts only, and results, cache and usage commit in one transaction. Assessor evaluates the run and Tuner proposes improvements, which need human approval.</li>
+</ol>
+Editable source: <a href="docs/assets/diagrams/workflow.mmd">workflow.mmd</a>
+</td>
+</tr>
+</table>
 
 ### Evidence tracing and verification verdicts
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 28, "rankSpacing": 40, "padding": 10}}}%%
-flowchart TB
-  EV["<b>Evidence</b><br/>title and abstract, append-only"] --> CL["<b>Claim</b><br/>verbatim quote + reported numbers"]
-  CL --> CK{"<b>Code checks</b><br/>quote in evidence?<br/>numbers match?"}
-  CK -->|"no"| REJ["<b>Rejected</b><br/>never shown as a finding"]
-  CK -->|"yes"| VD["<b>Verdict</b><br/>PASS · FAIL<br/>INSUFFICIENT_EVIDENCE<br/>NEEDS_REVIEW"]
-  VD -->|"FAIL, INSUFFICIENT<br/>or NEEDS_REVIEW"| HELD["<b>Held back</b><br/>counted and disclosed,<br/>not cited"]
-  VD -->|"PASS"| SYN["<b>Synthesis</b><br/>statements name claim ids"]
-  SYN --> DBR{"<b>Database rule</b><br/>citation must reference<br/>a PASS verification"}
-  DBR --> REP["<b>Report</b><br/>rendered by code,<br/>with disclosures"]
-
-  classDef ev fill:#e0f2fe,stroke:#0369a1,color:#0f172a
-  classDef gate fill:#fef3c7,stroke:#d97706,color:#0f172a
-  classDef ok fill:#dcfce7,stroke:#16a34a,color:#0f172a
-  classDef bad fill:#fee2e2,stroke:#dc2626,color:#0f172a
-  class EV,CL ev
-  class CK,DBR gate
-  class VD,SYN,REP ok
-  class REJ,HELD bad
-```
+<table>
+<tr>
+<td width="430" valign="top"><img src="docs/assets/diagrams/evidence.png" alt="Evidence becomes a claim with a verbatim quote; code checks the quote and numbers; a verdict of PASS leads to synthesis and a report, anything else is held back and disclosed" width="420"></td>
+<td valign="top">
+Every sentence in a report can be traced back to a stored source, and the rules that guarantee it are enforced in code and in the database, not left to a prompt.
+<ul>
+<li><b>Evidence</b> (title and abstract) is stored append-only.</li>
+<li><b>Each claim</b> carries a verbatim quote and the numbers it reports. Code checks that the quote really occurs in the evidence and that the numbers match, <i>before</i> any model is asked. A claim that fails these checks is rejected and never shown as a finding.</li>
+<li><b>Four verdicts</b> are possible: PASS, FAIL, INSUFFICIENT_EVIDENCE and NEEDS_REVIEW. Only PASS can be cited. The others are held back, counted and disclosed.</li>
+<li><b>The database enforces the last gate:</b> a citation must reference a PASS verification, and the report is rendered by code with its disclosures.</li>
+</ul>
+Editable source: <a href="docs/assets/diagrams/evidence.mmd">evidence.mmd</a>
+</td>
+</tr>
+</table>
 
 ---
 
 ## System architecture
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 28, "rankSpacing": 48, "padding": 10}}}%%
-flowchart TB
-  subgraph CLIENTS["1 · Clients"]
-    direction LR
-    UI["<b>Dashboard</b><br/>React · TypeScript"]
-    N8N["<b>n8n schedule</b><br/>daily, optional"]
-  end
+<p align="center"><img src="docs/assets/diagrams/architecture.png" alt="Layered architecture: clients, two FastAPI processes, Controller, nine agents, ports and adapters, PostgreSQL" width="560"></p>
 
-  subgraph APIS["2 · Two FastAPI processes"]
-    direction LR
-    ACC["<b>Accounts API</b><br/>:8767 · cookie + CSRF"]
-    SCH["<b>Scheduler API</b><br/>:8765 · bearer token"]
-  end
+**Read it top to bottom:**
 
-  CTL["<b>3 · Controller (orchestrator)</b><br/>the only writer<br/>approval · quotas · budget · cache"]
+- **In.** The dashboard (cookie session) and the optional n8n schedule (bearer token) reach two separate FastAPI processes, and both hand every request to the Controller.
+- **Coordinate.** The **Controller** is the orchestrator and the only component that changes state, so no endpoint, script or agent can bypass the approval, quota and budget gates. It calls the nine agents, validates what each returns, and commits results, cache and usage to PostgreSQL in one transaction.
+- **Act.** The nine agents are pure functions: they do not call each other or the database. They reach the outside world only through two ports: sources (OpenAlex, arXiv) and models (local Ollama by default; a paid provider is off unless the owner approves it and sets a cap).
 
-  subgraph PIPE["4 · Agent pipeline, one research cycle"]
-    direction TB
-    R["<b>Research</b><br/>search, de-duplicate"] --> A["<b>Analysis</b><br/>claims with verbatim quotes"]
-    A --> V["<b>Verification</b><br/>code checks, then model"]
-    V --> X["<b>Redundancy and contradiction</b><br/>bounded debate"]
-    X --> S["<b>Synthesis</b><br/>structured statements"]
-    S --> REP["<b>Report</b><br/>cites PASS verdicts only"]
-  end
-
-  subgraph MODELS["5 · Model routing"]
-    direction TB
-    ROUTE["<b>Router</b><br/>per agent · no fallback"]
-    OLL["<b>Ollama</b><br/>local, $0 (default)"]
-    PAID["<b>Paid provider</b><br/>off · approved · capped"]
-    ROUTE --> OLL
-    ROUTE -.-> PAID
-  end
-
-  subgraph DATA["6 · Sources and memory"]
-    direction TB
-    SRC["<b>Free sources</b><br/>OpenAlex · arXiv"]
-    DB[("<b>PostgreSQL + pgvector</b><br/>projects, evidence, claims,<br/>verdicts, reports, cache")]
-  end
-
-  UI -->|"cookie"| ACC
-  N8N -->|"token"| SCH
-  ACC --> CTL
-  SCH --> CTL
-  CTL -->|"run cycle"| PIPE
-  PIPE -.->|"analysis, verification,<br/>synthesis"| MODELS
-  PIPE -->|"search, then commit<br/>in one transaction"| DATA
-
-  classDef client fill:#dbeafe,stroke:#2563eb,color:#0f172a
-  classDef api fill:#ede9fe,stroke:#7c3aed,color:#0f172a
-  classDef core fill:#fef3c7,stroke:#d97706,color:#0f172a
-  classDef agent fill:#dcfce7,stroke:#16a34a,color:#0f172a
-  classDef model fill:#fce7f3,stroke:#db2777,color:#0f172a
-  classDef data fill:#e0f2fe,stroke:#0369a1,color:#0f172a
-  class UI,N8N client
-  class ACC,SCH api
-  class CTL core
-  class R,A,V,X,S,REP agent
-  class ROUTE,OLL,PAID model
-  class DB,SRC data
-  style CLIENTS fill:none,stroke:#94a3b8,stroke-dasharray:4 3
-  style APIS fill:none,stroke:#94a3b8,stroke-dasharray:4 3
-  style PIPE fill:none,stroke:#94a3b8,stroke-dasharray:4 3
-  style MODELS fill:none,stroke:#94a3b8,stroke-dasharray:4 3
-  style DATA fill:none,stroke:#94a3b8,stroke-dasharray:4 3
-```
-
-The Controller is the only component that changes state, so no endpoint, script or agent can bypass the approval, quota and budget gates. Agent roles are pure functions behind two ports (sources and models); PostgreSQL is the single source of truth. Accounts and scheduling run as two separate FastAPI processes with different credentials.
-
-<details>
-<summary>Alternative view: layers, ports and adapters (image)</summary>
-
-<img src="docs/assets/diagrams/architecture.png" alt="Layered architecture: clients, two FastAPI processes, Controller, nine agents, ports and adapters, PostgreSQL" width="480">
-
-Editable source: [architecture.mmd](docs/assets/diagrams/architecture.mmd). More diagrams and notes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-</details>
+Editable sources: [architecture.mmd](docs/assets/diagrams/architecture.mmd), [workflow.mmd](docs/assets/diagrams/workflow.mmd), [evidence.mmd](docs/assets/diagrams/evidence.mmd). More diagrams and notes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ---
 
