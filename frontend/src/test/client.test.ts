@@ -96,7 +96,7 @@ describe("contract with docs/openapi.json", () => {
     const mine = new Set(CLIENT_ENDPOINTS.map(([m, p]) => `${m} ${p}`));
     for (const [path, ops] of Object.entries(spec.paths as Record<string, Record<string, unknown>>)) {
       for (const m of Object.keys(ops)) {
-        if (path === "/healthz") continue; // liveness probe, not used by the UI
+        if (path === "/healthz" || path === "/readyz") continue; // liveness probe, not used by the UI
         expect(mine.has(`${m.toUpperCase()} ${path}`), `${m} ${path} not covered`).toBe(true);
       }
     }

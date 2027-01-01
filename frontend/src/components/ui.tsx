@@ -4,10 +4,10 @@ import { cleanText, safeUrl, show, UNKNOWN } from "../lib/sanitize";
 import { IconAlert, IconDoc } from "./icons";
 
 export function Banner({ mode, label, localOnly }: { mode: string; label: string; localOnly: boolean }) {
-  const demo = mode === "fixture_demo";
+  const demo = mode === "fixture_demo" || mode === "public_demo";
   return (
     <div className={`banner ${demo ? "banner-demo" : "banner-real"}`} role="status" data-testid="mode-banner">
-      <strong>{demo ? "FIXTURE DEMO" : "REAL RESEARCH DATABASE"}</strong>
+      <strong>{mode === "public_demo" ? "PUBLIC DEMO" : demo ? "FIXTURE DEMO" : "REAL RESEARCH DATABASE"}</strong>
       <span>{cleanText(label)}</span>
       {localOnly && <span className="chip">local only</span>}
     </div>
@@ -63,7 +63,7 @@ export function Kpi({ label, value, sub, children }: { label: string; value: Rea
 }
 
 const OK = "✓", BAD = "✕", WAIT = "○", REV = "!", PAUSE = "❚❚";
-const GLYPH: Record<string, string> = { approved: OK, succeeded: OK, completed: OK, pass: OK, active: OK, committed: OK, analyzed: OK, failed: BAD, rejected: BAD, fail: BAD, blocked: BAD, running: "●", queued: WAIT, pending: WAIT, needs_review: REV, needs_human_review: REV, paused: PAUSE, awaiting_approval: PAUSE, proposed: WAIT };
+const GLYPH: Record<string, string> = { approved: OK, succeeded: OK, completed: OK, pass: OK, active: OK, committed: OK, analyzed: OK, failed: BAD, rejected: BAD, fail: BAD, blocked: BAD, running: "●", queued: WAIT, pending: WAIT, needs_review: REV, needs_human_review: REV, paused: PAUSE, awaiting_approval: PAUSE, proposed: WAIT, insufficient_evidence: "?" };
 
 export function Status({ value }: { value: string | null | undefined }) {
   const v = cleanText(value);
@@ -101,4 +101,39 @@ export function Time({ value }: { value: string | null | undefined }) {
   if (!value) return <>—</>;
   const d = new Date(value);
   return <time dateTime={cleanText(value)}>{isNaN(d.getTime()) ? cleanText(value) : d.toLocaleString()}</time>;
+}
+
+/** Circular progress from server numbers. With no target it renders nothing rather than an invented percentage. */
+export function Ring({ value, max, label, caption }: { value: number | null | undefined; max: number | null | undefined; label: string; caption?: string }) {
+  if (value === null || value === undefined || !max || max <= 0) return null;
+  const pct = Math.max(0, Math.min(1, value / max)), R = 40, C = 2 * Math.PI * R;
+  return (
+    <div className={`ring ${value >= max ? "met" : ""}`} role="img" aria-label={`${label}: ${value} of ${max}`}>
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <defs><linearGradient id="rmgrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#7c6cff" /><stop offset="1" stopColor="#2fc6ef" /></linearGradient></defs>
+        <circle className="trk" cx="50" cy="50" r={R} strokeWidth="9" /><circle className="val" cx="50" cy="50" r={R} strokeWidth="9" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} />
+      </svg>
+      <div className="c" aria-hidden="true"><strong>{Math.round(pct * 100)}%</strong><span>{caption ?? "of target"}</span></div>
+    </div>
+  );
+}
+
+const VSEG: [string, string, string][] = [["PASS", "Pass", "#10b981"], ["FAIL", "Fail", "#ef4444"], ["INSUFFICIENT_EVIDENCE", "Insufficient evidence", "#38bdf8"], ["NEEDS_REVIEW", "Needs review", "#f59e0b"]];
+
+/** Proportional bar + legend of claims by latest verification verdict (server counts only). */
+export function VerdictBar({ claims, legend = true }: { claims: Record<string, number> | undefined | null; legend?: boolean }) {
+  const c = claims ?? {};
+  const known = VSEG.map(([k, l, col]) => ({ k, l, col, n: Number(c[k]) || 0 }));
+  const other = Object.entries(c).filter(([k]) => !VSEG.some(([x]) => x === k)).reduce((a, [, v]) => a + (Number(v) || 0), 0);
+  const total = known.reduce((a, x) => a + x.n, 0) + other;
+  if (!total) return <div className="stack" aria-hidden="true" />;
+  return (
+    <div className="vbar">
+      <div className="stack" role="img" aria-label={known.filter((x) => x.n).map((x) => `${x.n} ${x.l}`).join(", ")}>
+        {known.map((x) => x.n ? <span key={x.k} style={{ width: `${(x.n / total) * 100}%`, background: x.col }} /> : null)}
+        {other ? <span className="seg-none" style={{ width: `${(other / total) * 100}%` }} /> : null}
+      </div>
+      {legend && <ul className="vleg">{known.filter((x) => x.n).map((x) => <li key={x.k}><i style={{ background: x.col }} aria-hidden="true" />{x.l} <strong>{x.n}</strong></li>)}</ul>}
+    </div>
+  );
 }

@@ -61,7 +61,7 @@ def test_the_browser_api_ignores_every_bearer_token_and_refuses_the_docker_host_
     for tok in (GENERAL, SCHED):
         assert httpx.get(f"{base}/v1/projects", headers=bearer(tok)).status_code == 401
         assert httpx.get(f"{base}/v1/projects/{PID}/eligibility", headers=bearer(tok)).status_code == 401
-    assert httpx.get(f"{base}/healthz", headers={"Host": "host.docker.internal:8765"}).status_code == 400
+    assert httpx.get(f"{base}/v1/meta", headers={"Host": "host.docker.internal:8765"}).status_code == 400
 
 
 def test_the_scheduler_api_has_no_accounts_cookies_cors_or_general_tokens(servers):

@@ -7,6 +7,7 @@ import { Counts, Empty, ErrorNote, Loading, Status, Time } from "../components/u
 import { Pipeline, StatusStack } from "../components/pipeline";
 import { AgentIcon, agentDef } from "../components/agents";
 import { Timeline } from "../components/lab";
+import { useCaps } from "../lib/caps";
 
 const ACTIVE = new Set(["pending", "queued", "running"]);
 
@@ -18,6 +19,7 @@ export function RunsTab({ client, projectId, onChanged, stopping }: { client: Ap
   const [live, setLive] = useState<RunStatus | null>(null);
   const [finished, setFinished] = useState<RunStatus | null>(null);
   const start = useAction((key: string) => client.startRun(projectId, key));
+  const caps = useCaps();
 
   const poll = usePoll(async () => {
     if (!watch) return true;
@@ -36,16 +38,23 @@ export function RunsTab({ client, projectId, onChanged, stopping }: { client: Ap
   }
   return (
     <div>
-      <div className="row">
-        <button onClick={go} disabled={start.busy || watch !== null || stopping?.runs_needed === false}>{start.busy ? "Starting…" : "Start run"}</button>
-        <span className="muted">Needs an approved plan. Runs use local models and free sources only.</span>
-      </div>
+      {caps.research ? (
+        <div className="row">
+          <button onClick={go} disabled={start.busy || watch !== null || stopping?.runs_needed === false}>{start.busy ? "Starting…" : "Start run"}</button>
+          <span className="muted">Needs an approved plan. Runs use local models and free sources only.</span>
+        </div>
+      ) : (
+        <div className="callout info" role="note" data-testid="research-off">
+          <strong>Live research is switched off on this public demo.</strong> The server refuses to start runs, so no model is called and nothing is spent.
+          Run ResearchMind on your own machine (local models, free sources) to research for real; this tab then shows live runs.
+        </div>
+      )}
       {stopping?.runs_needed === false && (
         <div className="callout info" role="status" data-testid="stopping-met">
           <strong>{stopping.blocked_by ? "A new run is blocked." : "No further run is needed."}</strong> {cleanText(stopping.reason)}
         </div>
       )}
-      {elig.data && (
+      {elig.data && caps.research && (
         <p className="muted" data-testid="schedule-eligibility">
           Daily scheduled run (07:00 Asia/Jerusalem, only if an n8n workflow is enabled): {elig.data.eligible
             ? `eligible${elig.data.would_resume ? " (would resume an interrupted run)" : ""}`

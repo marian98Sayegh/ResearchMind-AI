@@ -3,6 +3,7 @@ import { Logo } from "./icons";
 import { AGENTS } from "./agents";
 import { Head, SKIN } from "./lab";
 import { href, type Route } from "../lib/route";
+import { publicDemo } from "../lib/config";
 
 const LINKS: [Route, string][] = [["home", "Home"], ["how", "How it works"], ["agents", "Meet the agents"], ["about", "About"], ["login", "Login"]];
 
@@ -16,6 +17,7 @@ export function SiteShell({ route, children }: { route: Route; children: ReactNo
         <nav aria-label="Main">
           {LINKS.map(([r, l]) => <a key={r} href={href(r)} aria-current={route === r ? "page" : undefined}>{l}</a>)}
         </nav>
+        {publicDemo() && <a className="site-launch site-demo" href={href("demo")}>Explore Demo</a>}
         <a className="site-launch" href={href("login")}>Launch Workspace</a>
       </header>
       <main id="site-main" className={`page page-${route}`}>{children}</main>

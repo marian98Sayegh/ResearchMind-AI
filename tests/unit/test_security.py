@@ -1,5 +1,5 @@
 """Stage 10 building blocks: strict configuration, rate limiting, failed-login lockout, Host checking. Pure: no network, no database, injected clocks."""
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 import pytest
 from backend.researchmind.api import _authenticate, parse_token_hashes, token_hash
 from backend.researchmind.security import ApiConfig, ConfigError, FailureThrottle, RateLimiter, host_allowed, parse_hosts, parse_origins
@@ -94,7 +94,8 @@ def test_a_successful_login_clears_the_failures():
 # ---- token expiry and rotation
 def test_tokens_can_expire_and_several_hashes_can_coexist_for_rotation():
     old, new = "old-token-" + "o" * 30, "new-token-" + "n" * 30
-    yesterday, tomorrow = (date.today() - timedelta(days=1)).isoformat(), (date.today() + timedelta(days=1)).isoformat()
+    today = datetime.now(timezone.utc).date()  # the code compares against the UTC date, so the test must too (the local date differs for hours every day)
+    yesterday, tomorrow = (today - timedelta(days=1)).isoformat(), (today + timedelta(days=1)).isoformat()
     hashes = parse_token_hashes(f"alice:{token_hash(old)}:{yesterday},alice:{token_hash(new)}:{tomorrow},bob:{token_hash('b' * 40)}")
     assert _authenticate(hashes, f"Bearer {old}") is None                    # expired
     assert _authenticate(hashes, f"Bearer {new}").user_id == "alice"         # rotated-in

@@ -139,3 +139,64 @@ def test_link_base_url_must_be_https_except_for_localhost():
 def test_secure_cookie_config_is_read_from_the_environment():
     assert ApiConfig.from_env({"RM_COOKIE_SECURE": "1"}).secure_cookies and not ApiConfig.from_env({}).secure_cookies
     assert ApiConfig.from_env({}, hsts=True).secure_cookies  # TLS terminating here implies secure cookies
+
+
+# ---- Brevo HTTPS API mailer -------------------------------------------------------------------------------------------------------------------------------
+import io
+import json as _json
+import urllib.error as _ue
+
+KEY = "xkeysib-SECRET-KEY-VALUE"
+
+
+class _Resp:
+    def __init__(self, status): self.status = status
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def getcode(self): return self.status
+
+
+def _brevo(opener):
+    return mail.BrevoApiMailer(mail.BrevoSettings(api_key=KEY, sender="ResearchMind <no-reply@example.test>"), opener=opener)
+
+
+MSG = mail.Message("a@b.example.test", "Verify", "link: https://demo.example.test/#/verify?t=ONETIME", "verify_email")
+
+
+def test_brevo_sends_one_https_post_to_the_fixed_endpoint_with_the_key_only_in_the_header():
+    seen = {}
+
+    def opener(req, timeout):
+        seen.update(url=req.full_url, method=req.get_method(), headers={k.lower(): v for k, v in req.header_items()}, body=_json.loads(req.data), timeout=timeout)
+        return _Resp(201)
+    d = _brevo(opener).send(MSG)
+    assert (d.mode, d.outcome, d.really_sent) == ("brevo_api", "sent", True)
+    assert seen["url"] == "https://api.brevo.com/v3/smtp/email" and seen["method"] == "POST" and seen["timeout"] <= 15
+    assert seen["headers"]["api-key"] == KEY and KEY not in _json.dumps(seen["body"])
+    assert seen["body"]["sender"] == {"email": "no-reply@example.test", "name": "ResearchMind"} and seen["body"]["to"] == [{"email": "a@b.example.test"}]
+    assert seen["body"]["subject"] == "Verify" and "ONETIME" in seen["body"]["textContent"]
+
+
+@pytest.mark.parametrize("failure", [_ue.HTTPError("u", 401, "Unauthorized", {}, io.BytesIO(b"a@b.example.test " + KEY.encode())), TimeoutError("x " + KEY),
+                                     _ue.URLError("dns"), ConnectionResetError()])
+def test_brevo_failures_are_reported_as_failed_and_leak_nothing(failure, caplog):
+    def opener(req, timeout): raise failure
+    with caplog.at_level("DEBUG"):
+        d = _brevo(opener).send(MSG)
+    assert d.outcome == "failed" and not d.really_sent and KEY not in (d.error_class or "") and "example.test" not in (d.error_class or "")
+    assert KEY not in caplog.text and "ONETIME" not in caplog.text and "a@b.example.test" not in caplog.text
+
+
+def test_brevo_a_non_2xx_answer_is_never_reported_as_sent():
+    assert _brevo(lambda req, timeout: _Resp(202 + 200)).send(MSG).outcome == "failed"
+
+
+def test_brevo_configuration_is_validated_and_the_key_never_appears_in_a_repr():
+    with pytest.raises(mail.MailConfigError):
+        mail.from_env({"RM_MAIL_MODE": "brevo_api", "RM_MAIL_FROM": "a@example.test"})          # no key
+    with pytest.raises(mail.MailConfigError):
+        mail.from_env({"RM_MAIL_MODE": "brevo_api", "RM_BREVO_API_KEY": "k", "RM_MAIL_FROM": "not-an-address"})
+    with pytest.raises(mail.MailConfigError):
+        mail.BrevoSettings(api_key="k\r\nBcc: x", sender="a@example.test")
+    m = mail.from_env({"RM_MAIL_MODE": "brevo_api", "RM_BREVO_API_KEY": KEY, "RM_MAIL_FROM": "a@example.test"})
+    assert m.mode == "brevo_api" and KEY not in repr(m) and KEY not in repr(m.cfg)

@@ -6,6 +6,10 @@ class Unauthorized(ControllerError):
     """Not the owner, not in the approved plan, not allowed for the role, or references outside the project."""
 
 
+class ResearchDisabled(ControllerError):
+    """This server was started with research execution switched off (the public demo). Raised by the Controller itself, so no caller can bypass it."""
+
+
 class InvalidTask(ControllerError):
     """Malformed, duplicate, cyclic, expired or mismatched task or help request."""
 

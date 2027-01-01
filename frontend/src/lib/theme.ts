@@ -3,8 +3,9 @@ import { useCallback, useEffect, useState } from "react";
 export type ThemeChoice = "system" | "light" | "dark";
 const KEY = "rm-theme"; // a display preference only; never a token or any research data
 
+// The product identity is dark navy, so that is the default; "Auto" follows the OS when chosen.
 function read(): ThemeChoice {
-  try { const v = window.localStorage.getItem(KEY); return v === "light" || v === "dark" ? v : "system"; } catch { return "system"; }
+  try { const v = window.localStorage.getItem(KEY); return v === "light" || v === "dark" || v === "system" ? v : "dark"; } catch { return "dark"; }
 }
 const systemDark = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
 

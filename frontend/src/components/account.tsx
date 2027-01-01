@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Modal } from "./modal";
 import type { ApiClient } from "../api/client";
 import type { AuthUser } from "../api/types";
 import { useAction } from "../lib/hooks";
@@ -38,7 +39,7 @@ function AccountModal({ client, user, onClose, onSignedOut }: { client: ApiClien
     if (out) { setCur(""); setNext(""); setMsg(out.note); }
   }
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label="Account">
+    <Modal label="Account" onClose={onClose}>
       <form onSubmit={submit}>
         <h3>Your account</h3>
         <dl className="kv"><dt>Name</dt><dd>{cleanText(user.display_name) || "—"}</dd><dt>Email</dt><dd>{cleanText(user.email)} <span className="muted">· verified</span></dd></dl>
@@ -56,6 +57,6 @@ function AccountModal({ client, user, onClose, onSignedOut }: { client: ApiClien
         {everywhere.error && <div className="callout err" role="alert">{accountMessage(everywhere.error as ApiError)}</div>}
         <button type="button" className="ghost" disabled={everywhere.busy} onClick={async () => { if ((await everywhere.run()) !== undefined) onSignedOut(); }}>Sign out everywhere</button>
       </form>
-    </div>
+    </Modal>
   );
 }

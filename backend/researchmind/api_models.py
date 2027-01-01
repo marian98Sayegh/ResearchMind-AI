@@ -8,10 +8,12 @@ from pydantic import BaseModel
 
 
 class Meta(BaseModel):
-    mode: Literal["local", "fixture_demo"]
+    mode: Literal["local", "fixture_demo", "public_demo"]
     label: str
     local_only: bool
     api_version: str
+    demo_available: bool = False  # true when visitors may read the synthetic demo project without signing in
+    research_enabled: bool = True  # false on the public demo: no run can be started on this server
 
 
 class ProjectCreated(BaseModel):
@@ -371,7 +373,7 @@ class AccountNotice(BaseModel):
     """What an account request did, truthfully. `simulated` is true when the server is in local test mode: the message was written to a local folder and
     NOTHING was sent. It is never true that a message was delivered to an inbox: even over SMTP the most that is known is that the mail server accepted it."""
     status: Literal["verification_required", "reset_requested", "verified", "password_changed"]
-    mail_mode: Literal["local_test", "smtp"] | None = None
+    mail_mode: Literal["local_test", "smtp", "brevo_api"] | None = None
     simulated: bool | None = None
     note: str
 
@@ -387,4 +389,4 @@ class SessionOut(BaseModel):
     user: AuthUser | None = None
     csrf_token: str | None = None
     expires_at: str | None = None
-    mail_mode: Literal["local_test", "smtp"] | None = None
+    mail_mode: Literal["local_test", "smtp", "brevo_api"] | None = None

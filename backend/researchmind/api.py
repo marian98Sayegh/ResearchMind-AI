@@ -24,11 +24,11 @@ from pydantic import BaseModel, Field, SecretStr
 from . import api_models as M
 from .contracts import Plan
 from .controller import Controller, Principal
-from .errors import (ProviderKeyMissing, RoutingNotApproved, RoutingRefused, BudgetExceeded, ControllerError, IdempotencyConflict, InvalidState, InvalidTask, ReportValidationError, RunBlocked, StaleLease, StoppingCriteriaMet, Unauthorized)
+from .errors import (ProviderKeyMissing, RoutingNotApproved, RoutingRefused, BudgetExceeded, ControllerError, IdempotencyConflict, InvalidState, InvalidTask, ReportValidationError, ResearchDisabled, RunBlocked, StaleLease, StoppingCriteriaMet, Unauthorized)
 from .local import FREE_SOURCES, LocalRefused, assert_local_plan
 from .accounts import AccountError, Accounts, Session, normalize_email
 from .routing import DISCLOSURES as ROUTING_DISCLOSURES, PROVIDERS, RoutingConfig, SecretStore, build_routed_pipeline, default_config
-from .security import HSTS, LOOPBACK_HOSTS, SECURITY_HEADERS, ApiConfig, ConfigError, FailureThrottle, RateLimiter, _loopback_origin, host_allowed
+from .security import HSTS, LOOPBACK_HOSTS, SECURITY_HEADERS, ApiConfig, ConfigError, FailureThrottle, RateLimiter, _loopback_origin, client_address, host_allowed
 
 log = logging.getLogger("researchmind.api")
 IDEM_RE = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
@@ -83,6 +83,16 @@ def scope_allows(scope: str, method: str, path: str) -> bool:
     return any(m == method and re.fullmatch(p, path) for m, p in (
         ("GET", rf"/v1/projects/{s}/eligibility"), ("POST", rf"/v1/projects/{s}/runs"), ("GET", rf"/v1/projects/{s}/runs"),
         ("GET", rf"/v1/projects/{s}/runs/[0-9a-fA-F-]{{36}}")))
+
+
+_ID = r"[0-9a-fA-F-]{36}"
+DEMO_READ = re.compile(rf"/v1/providers|/v1/projects(/{_ID}(/(plan-versions|eligibility|routing|runs|activity|contradictions|reports/latest|metrics|runs/{_ID}|claims/{_ID}))?)?")
+
+
+def demo_readable(method: str, path: str) -> bool:
+    """What an anonymous visitor may request on the public demo: read-only (GET) views of projects. The visitor is the demo owner, who owns only the
+    synthetic demo project, so every other project answers 404 exactly as for any non-owner."""
+    return method == "GET" and DEMO_READ.fullmatch(path) is not None
 
 
 def is_loopback(host: str) -> bool:
@@ -256,10 +266,24 @@ def create_app(ctl: Controller, *, token_hashes: dict, pipeline_factory: Callabl
                executor: RunExecutor | None = None, config: ApiConfig | None = None, clock: Callable[[], float] | None = None,
                mode: str = "local", secrets: SecretStore | None = None, routed_builder: Callable | None = None,
                admin_users: set[str] | None = None, scheduler_tokens: dict | None = None,
-               accounts: Accounts | None = None) -> FastAPI:
-    """mode: 'local' (real research) or 'fixture_demo' (synthetic data; the dashboard shows an unmissable banner for it)."""
-    if mode not in ("local", "fixture_demo"):
-        raise ValueError("mode must be 'local' or 'fixture_demo'")
+               accounts: Accounts | None = None, demo_owner: str | None = None, static_dir: str | None = None) -> FastAPI:
+    """mode: 'local' (real research), 'fixture_demo' (synthetic data on a loopback server; the dashboard shows a banner) or 'public_demo' (the hosted
+    demo: accounts only, no tokens, research execution refused by the Controller AND here, anonymous visitors read the synthetic project owned by `demo_owner`).
+    static_dir: optionally serve a built dashboard from the same origin (single-origin hosting)."""
+    if mode not in ("local", "fixture_demo", "public_demo"):
+        raise ValueError("mode must be 'local', 'fixture_demo' or 'public_demo'")
+    public = mode == "public_demo"
+    if demo_owner is not None and not public:
+        raise ConfigError("demo_owner is only for mode='public_demo'")
+    if public:
+        if accounts is None:
+            raise ConfigError("public_demo needs accounts enabled")
+        if getattr(ctl, "research_enabled", True) is not False:
+            raise ConfigError("public_demo needs a Controller built with research_enabled=False")
+        if token_hashes or (scheduler_tokens if scheduler_tokens is not None else os.environ.get("RM_API_SCHEDULER_TOKENS")) or (admin_users if admin_users is not None else os.environ.get("RM_API_ADMIN_USERS")):
+            raise ConfigError("public_demo accepts no bearer, scheduler or admin tokens")
+        if pipeline_factory is not None or routed_builder is not None:
+            raise ConfigError("public_demo builds no research pipeline")
     scheduler = parse_scheduler_tokens(os.environ.get("RM_API_SCHEDULER_TOKENS")) if scheduler_tokens is None else scheduler_tokens
     if set(scheduler) & set(token_hashes):
         raise RuntimeError("a scheduler token must not also be a general token")
@@ -277,7 +301,8 @@ def create_app(ctl: Controller, *, token_hashes: dict, pipeline_factory: Callabl
     ip_limit, user_limit, run_limit, auth_limit = (RateLimiter(n, **tick) for n in (cfg.rate_ip_per_min, cfg.rate_user_per_min, cfg.rate_runs_per_min, cfg.rate_auth_per_min))
     acct_fail, mail_throttle = FailureThrottle(cfg.account_fail_max, 900, **tick), FailureThrottle(5, 900, **tick)  # per account / per address, 15 minutes
     auth_fail = FailureThrottle(cfg.auth_max_failures, cfg.auth_window_seconds, **tick)
-    addr = lambda request: request.client.host if request.client else "unknown"
+    addr = lambda request: client_address(request.client.host if request.client else None, request.headers.get("x-forwarded-for"), cfg.trust_proxy_hops)
+    signup_ip = FailureThrottle(cfg.signups_per_ip_per_hour or 1, 3600, **tick)
     limited = lambda wait: HTTPException(429, "rate_limited", headers={"Retry-After": str(wait)})
     keys = secrets or SecretStore()
     admins = admin_users if admin_users is not None else {u.strip() for u in os.environ.get("RM_API_ADMIN_USERS", "").split(",") if u.strip()}
@@ -290,7 +315,11 @@ def create_app(ctl: Controller, *, token_hashes: dict, pipeline_factory: Callabl
 
     def can_manage_keys(p: Principal) -> bool:
         return p.kind == "session" or p.user_id in admins
-    factory = pipeline_factory or (lambda: __import__("backend.researchmind.local", fromlist=["x"]).build_local_pipeline(ctl))
+    def _research_off(*_a, **_k):
+        raise ResearchDisabled("research is disabled on the public demo")
+    factory = _research_off if public else (pipeline_factory or (lambda: __import__("backend.researchmind.local", fromlist=["x"]).build_local_pipeline(ctl)))
+    if public:
+        build_routed = _research_off
     cache: dict = {}
     build_lock = threading.Lock()
 
@@ -308,8 +337,9 @@ def create_app(ctl: Controller, *, token_hashes: dict, pipeline_factory: Callabl
         origin = request.headers.get("origin")
         if origin is None:
             return required
-        own = f"{request.url.scheme}://{request.headers.get('host', '')}"
-        return origin.rstrip("/") not in (*cfg.cors_origins, own)
+        host = request.headers.get("host", "")
+        own = (f"{request.url.scheme}://{host}", f"https://{host}") if cfg.secure_cookies else (f"{request.url.scheme}://{host}",)  # behind a TLS-terminating proxy the socket scheme is http
+        return origin.rstrip("/") not in (*cfg.cors_origins, *own)
 
     def session_principal(request: Request) -> tuple[Principal, str] | None:
         """(Principal, session token) for a valid cookie session. A write needs the CSRF token AND an allowed Origin, else 403."""
@@ -328,6 +358,11 @@ def create_app(ctl: Controller, *, token_hashes: dict, pipeline_factory: Callabl
         sp = None if authorization else session_principal(request)
         if sp is not None:
             p = sp[0]
+        elif public and demo_owner and not authorization and not request.cookies.get(cookie_name) and demo_readable(request.method, request.url.path):
+            ok, wait = user_limit.allow(f"demo:{ip}")  # anonymous visitors are limited per address, never through a shared bucket
+            if not ok:
+                raise limited(wait)
+            return Principal(demo_owner, None, "demo")
         else:
             if not authorization and request.cookies.get(cookie_name):
                 raise HTTPException(401, "authentication required")  # a stale cookie is not a guessing attempt: it is not counted against the address
@@ -355,6 +390,10 @@ def create_app(ctl: Controller, *, token_hashes: dict, pipeline_factory: Callabl
     async def _account(_, e: AccountError):
         return JSONResponse({"error": e.code, **({"reason": e.detail} if e.detail else {})}, status_code=e.status, headers={"Cache-Control": "no-store"})
 
+    @app.exception_handler(ResearchDisabled)
+    async def _research_disabled(_, __):
+        return err(403, "disabled_in_public_demo")
+
     @app.exception_handler(IdempotencyConflict)
     async def _idem_conflict(_, __):
         return err(409, "idempotency_key_reused_with_different_request")
@@ -381,7 +420,8 @@ def create_app(ctl: Controller, *, token_hashes: dict, pipeline_factory: Callabl
     @app.middleware("http")
     async def guard(request: Request, call_next):
         rid = uuid.uuid4().hex[:12]
-        if not host_allowed(request.headers.get("host"), cfg.allowed_hosts):  # DNS-rebinding defence
+        probe = request.method in ("GET", "HEAD") and request.url.path == "/healthz"  # the one static liveness answer: platform probes and the container's own check do not send our Host name
+        if not probe and not host_allowed(request.headers.get("host"), cfg.allowed_hosts):  # DNS-rebinding defence for everything else, /readyz included
             resp = err(400, "invalid_host")
         elif not (rate := ip_limit.allow(addr(request)))[0]:
             resp = err(429, "rate_limited")
@@ -391,6 +431,10 @@ def create_app(ctl: Controller, *, token_hashes: dict, pipeline_factory: Callabl
         else:
             resp = await call_next(request)
         resp.headers.update(SECURITY_HEADERS)
+        if static_dir is not None and not request.url.path.startswith(("/v1/", "/healthz", "/readyz")):
+            resp.headers["Content-Security-Policy"] = "frame-ancestors 'none'"  # the dashboard's own policy is the <meta> tag in index.html
+            resp.headers["Cache-Control"] = "no-cache"
+            resp.headers["Cross-Origin-Resource-Policy"] = "same-origin"
         if cfg.hsts:
             resp.headers["Strict-Transport-Security"] = HSTS
         resp.headers["X-Request-Id"] = rid
@@ -409,8 +453,31 @@ def create_app(ctl: Controller, *, token_hashes: dict, pipeline_factory: Callabl
     @app.get("/v1/meta", response_model=M.Meta)
     def meta():
         """Unauthenticated and harmless: which kind of data this server holds, so a client can label it before anyone signs in."""
-        label = "FIXTURE DEMO: synthetic data, not real research" if mode == "fixture_demo" else "Local research (free sources, local model)"
-        return {"mode": mode, "label": label, "local_only": True, "api_version": "v1"}
+        label = ("PUBLIC DEMO: synthetic data; live research is switched off on this server" if public else
+                 "FIXTURE DEMO: synthetic data, not real research" if mode == "fixture_demo" else "Local research (free sources, local model)")
+        return {"mode": mode, "label": label, "local_only": not public, "api_version": "v1", "demo_available": bool(public and demo_owner), "research_enabled": not public}
+
+    @app.get("/readyz")
+    def readyz():
+        """Readiness (database reachable). /healthz stays a pure liveness probe, so a sleeping free-tier database never makes the host restart the service."""
+        try:
+            ctl.ping()
+        except Exception as e:  # noqa: BLE001
+            log.error("not ready: %s", type(e).__name__)
+            return err(503, "not_ready")
+        return {"ok": True}
+
+    def no_research() -> None:
+        if public:
+            raise HTTPException(403, "disabled_in_public_demo")
+
+    if public:
+        @app.get("/v1/client-address", include_in_schema=False)
+        def client_addr(request: Request):
+            """Shows a caller only what this server sees of THEM, so RM_TRUST_PROXY_HOPS can be checked after a deploy: `address` must be your own public
+            address, and `forwarded_entries` is how many proxies appended to X-Forwarded-For (it should equal the configured hops)."""
+            fwd = request.headers.get("x-forwarded-for") or ""
+            return {"address": addr(request), "forwarded_entries": len([x for x in fwd.split(",") if x.strip()]), "trusted_hops": cfg.trust_proxy_hops}
 
     # ---- accounts (Stage 18). Every answer about an address is the same whether or not the address is known; the owner learns the truth by e-mail.
     def accts() -> Accounts:
@@ -454,7 +521,15 @@ def create_app(ctl: Controller, *, token_hashes: dict, pipeline_factory: Callabl
     @app.post("/v1/auth/register", status_code=202, response_model=M.AccountNotice)
     def register(body: RegisterIn, request: Request):
         a = accts()
-        gate(request)
+        ip = gate(request)
+        if cfg.signups_per_ip_per_hour:
+            if (wait := signup_ip.blocked(ip)):
+                raise limited(wait)
+            signup_ip.failure(ip)  # counts every attempt from this address, successful or not
+        if cfg.max_signups_per_day or cfg.max_users:
+            day, total = a.signup_counts()
+            if (cfg.max_signups_per_day and day >= cfg.max_signups_per_day) or (cfg.max_users and total >= cfg.max_users):
+                raise HTTPException(503, "signups_paused")  # the same answer for every address: it reveals nothing about any account
         delivered_or_503(a.register(body.email, body.password.get_secret_value(), body.display_name))
         return {"status": "verification_required", **mail_note("verifying your account")}
 
@@ -560,6 +635,8 @@ def create_app(ctl: Controller, *, token_hashes: dict, pipeline_factory: Callabl
     def create_project(body: CreateProject, p: Principal = Depends(who), idem: str | None = Header(default=None, alias="Idempotency-Key")):
         _need_local(body.plan)
         key = _idem(idem)
+        if cfg.max_projects_per_user and len(ctl.list_projects(p)) >= cfg.max_projects_per_user:
+            raise HTTPException(409, "project_limit_reached")
         pid = ctl.create_project(p, body.title, body.plan, idem=(key, _digest("create", body.model_dump(mode="json"))))
         return {"project_id": str(pid), "status": "AWAITING_APPROVAL"}
 
@@ -604,6 +681,7 @@ def create_app(ctl: Controller, *, token_hashes: dict, pipeline_factory: Callabl
 
     @app.put("/v1/providers/{name}/key", status_code=204)
     def set_key(name: str, body: ProviderKey, p: Principal = Depends(who)):
+        no_research()
         _admin(p)
         try:
             key_scope(p).put(name, body.key.get_secret_value())
@@ -614,6 +692,7 @@ def create_app(ctl: Controller, *, token_hashes: dict, pipeline_factory: Callabl
 
     @app.delete("/v1/providers/{name}/key", status_code=204)
     def delete_key(name: str, p: Principal = Depends(who)):
+        no_research()
         _admin(p)
         if name not in PROVIDERS or not key_scope(p).delete(name):
             raise HTTPException(404, "not_found")
@@ -633,12 +712,14 @@ def create_app(ctl: Controller, *, token_hashes: dict, pipeline_factory: Callabl
 
     @app.post("/v1/projects/{project_id}/routing", status_code=201, response_model=M.VersionOut)
     def propose_routing(project_id: uuid.UUID, body: RoutingConfig, p: Principal = Depends(who), idem: str | None = Header(default=None, alias="Idempotency-Key")):
+        no_research()
         key = _idem(idem)
         return {"version": ctl.propose_routing(p, project_id, body, idem=(key, _digest("routing", str(project_id), body.model_dump(mode="json"))))}
 
     @app.post("/v1/projects/{project_id}/routing/{version}/decision", response_model=M.DecisionOut)
     def decide_routing(project_id: uuid.UUID, version: int, body: RoutingDecision, p: Principal = Depends(who),
                        idem: str | None = Header(default=None, alias="Idempotency-Key")):
+        no_research()
         key = _idem(idem)
         d = ctl.decide_routing(p, project_id, version, approve=body.approve, confirm_paid=body.confirm_paid, confirm_budget_microusd=body.confirm_budget_microusd,
                                idem=(key, _digest("routing-decide", str(project_id), version, body.model_dump(mode="json"))))
@@ -665,6 +746,7 @@ def create_app(ctl: Controller, *, token_hashes: dict, pipeline_factory: Callabl
 
     @app.post("/v1/projects/{project_id}/runs", status_code=202, response_model=M.RunStarted)
     def start_run(project_id: uuid.UUID, p: Principal = Depends(who), idem: str | None = Header(default=None, alias="Idempotency-Key")):
+        no_research()
         ctl.project_status(p, project_id)  # authorization first: a stranger learns nothing, not even whether the pool is busy
         if p.scope is not None:  # scheduled start: re-check eligibility here (the workflow's own check is only a courtesy) and use the server's daily key
             e = eligibility(p, project_id)
@@ -752,6 +834,12 @@ def create_app(ctl: Controller, *, token_hashes: dict, pipeline_factory: Callabl
         m["disclosures"] = list(DISCLOSURES)
         return m
 
+    if static_dir is not None:  # single-origin hosting: the built dashboard is served last, so every API route above keeps precedence
+        from pathlib import Path
+        from starlette.staticfiles import StaticFiles
+        if not (Path(static_dir) / "index.html").is_file():
+            raise ConfigError("static_dir has no index.html: build the dashboard first (npm run build in frontend/)")
+        app.mount("/", StaticFiles(directory=static_dir, html=True), name="dashboard")
     return app
 
 
@@ -767,6 +855,7 @@ def openapi_schema() -> dict:
                                                               "description": "HttpOnly session cookie from POST /v1/auth/login; writes also need the X-CSRF-Token header from GET /v1/auth/session"}
     schema["security"] = [{"bearerAuth": []}, {"cookieAuth": []}]
     schema["paths"]["/healthz"]["get"]["security"] = []
+    schema["paths"]["/readyz"]["get"]["security"] = []
     schema["paths"]["/v1/meta"]["get"]["security"] = []
     for path, item in schema["paths"].items():
         for method, op in item.items():
@@ -776,7 +865,7 @@ def openapi_schema() -> dict:
                 continue
             if method == "post":
                 op.setdefault("parameters", []).append({"name": "Idempotency-Key", "in": "header", "required": True, "schema": {"type": "string", "pattern": IDEM_RE.pattern}})
-            if path not in ("/healthz", "/v1/meta"):
+            if path not in ("/healthz", "/readyz", "/v1/meta"):
                 op.setdefault("responses", {}).update({"401": {"description": "missing, wrong or expired token"}, "429": {"description": "rate limited; see Retry-After"}})
     schema["info"]["description"] = "Local-only API. Every response carries the limitations in `disclosures` where results are returned."
     return schema

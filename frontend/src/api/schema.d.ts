@@ -21,6 +21,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/readyz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Readyz
+         * @description Readiness (database reachable). /healthz stays a pure liveness probe, so a sleeping free-tier database never makes the host restart the service.
+         */
+        get: operations["readyz_readyz_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/change-password": {
         parameters: {
             query?: never;
@@ -502,7 +522,7 @@ export interface components {
          */
         AccountNotice: {
             /** Mail Mode */
-            mail_mode?: ("local_test" | "smtp") | null;
+            mail_mode?: ("local_test" | "smtp" | "brevo_api") | null;
             /** Note */
             note: string;
             /** Simulated */
@@ -835,6 +855,11 @@ export interface components {
         Meta: {
             /** Api Version */
             api_version: string;
+            /**
+             * Demo Available
+             * @default false
+             */
+            demo_available: boolean;
             /** Label */
             label: string;
             /** Local Only */
@@ -843,7 +868,12 @@ export interface components {
              * Mode
              * @enum {string}
              */
-            mode: "local" | "fixture_demo";
+            mode: "local" | "fixture_demo" | "public_demo";
+            /**
+             * Research Enabled
+             * @default true
+             */
+            research_enabled: boolean;
         };
         /** MetricOut */
         MetricOut: {
@@ -1295,7 +1325,7 @@ export interface components {
             /** Expires At */
             expires_at?: string | null;
             /** Mail Mode */
-            mail_mode?: ("local_test" | "smtp") | null;
+            mail_mode?: ("local_test" | "smtp" | "brevo_api") | null;
             user?: components["schemas"]["AuthUser"] | null;
         };
         /** StatementBasisOut */
@@ -1469,6 +1499,26 @@ export interface components {
 export type $defs = Record<string, never>;
 export interface operations {
     healthz_healthz_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    readyz_readyz_get: {
         parameters: {
             query?: never;
             header?: never;

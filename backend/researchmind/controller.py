@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 from psycopg import errors as pg
 from .contracts import (AnalysisPayload, Agent, Citation, Claim, ContradictionPayload, CriticPayload, EvaluationPayload, Evidence, OptimizationPayload, HelpRequest, Plan, RedundancyPayload, Ref, ResearchPayload, Result, SynthesisPayload,
                         Task, TaskState, Usage, Verdict, VerificationPayload, check_claim_grounding, task_state_for, validate_correlation)
-from .errors import (BudgetExceeded, IdempotencyConflict, InvalidState, InvalidTask, ReportValidationError, ProviderKeyMissing, RoutingNotApproved, RoutingRefused, RunBlocked, StoppingCriteriaMet, Unauthorized)
+from .errors import (BudgetExceeded, IdempotencyConflict, InvalidState, InvalidTask, ReportValidationError, ResearchDisabled, ProviderKeyMissing, RoutingNotApproved, RoutingRefused, RunBlocked, StoppingCriteriaMet, Unauthorized)
 from .relations import claim_content_key, group_contradictions
 from .repository import Repository, RunHandle, connect, report_basis, task_id_for
 
@@ -97,8 +97,15 @@ def _count_types(rows) -> dict:
 
 
 class Controller:
-    def __init__(self, dsn: str, *, lease_ttl: timedelta = timedelta(minutes=5), sop_version: str = "2.1"):
+    def __init__(self, dsn: str, *, lease_ttl: timedelta = timedelta(minutes=5), sop_version: str = "2.1", research_enabled: bool = True):
         self.dsn, self.lease_ttl, self.sop_version = dsn, lease_ttl, sop_version
+        self.research_enabled = research_enabled  # False on the public demo: start_run refuses, whatever calls it (API, script, scheduler)
+
+    def ping(self) -> bool:
+        """Readiness: can a connection be opened and a trivial query answered?"""
+        with self._tx() as r:
+            r.conn.execute("SELECT 1")
+        return True
 
     @contextmanager
     def _tx(self):
@@ -296,6 +303,8 @@ class Controller:
     def start_run(self, who: Principal, project_id, idem_key: str, *, worker_id: str, trigger_kind: str = "manual") -> StartResult:
         """Idempotent. Repeated webhook (same key) or an overlapping trigger never creates a second live run; a run whose
         lease expired is taken over (new epoch) and its in-flight work is reconciled."""
+        if not self.research_enabled:
+            raise ResearchDisabled("research execution is disabled on this server")
         with self._tx() as r:
             proj = self._owned(r, who, project_id, lock=True)  # serializes concurrent triggers for the project
             if proj["status"] != "ACTIVE" or proj["active_plan_version"] is None:

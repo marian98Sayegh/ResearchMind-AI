@@ -53,6 +53,7 @@ export class ApiClient {
   #retries: number;
   #onRate?: (s: number) => void;
   #onUnauth?: () => void;
+  #anon = false;
 
   constructor(opts: ClientOptions, token: string | null = null, csrf: string | null = null) {
     this.baseUrl = opts.baseUrl.replace(/\/+$/, "");
@@ -67,6 +68,13 @@ export class ApiClient {
 
   #opts(): ClientOptions {
     return { baseUrl: this.baseUrl, fetchImpl: this.#fetch, sleep: this.#sleep, maxRateLimitRetries: this.#retries, onRateLimited: this.#onRate, onUnauthorized: this.#onUnauth };
+  }
+
+  /** A client for the anonymous public-demo visitor: it sends no credentials at all (no cookie, no token), so the server can only ever answer it with the read-only demo. */
+  asVisitor(): ApiClient {
+    const c = new ApiClient(this.#opts());
+    c.#anon = true;
+    return c;
   }
 
   withToken(token: string): ApiClient {
@@ -106,7 +114,7 @@ export class ApiClient {
       if (auth) {
         if (this.#token) headers.Authorization = `Bearer ${this.#token}`;
         else if (this.#csrf !== null) { if (!reads) headers["X-CSRF-Token"] = this.#csrf; }
-        else throw new ApiError(401, "not_signed_in");
+        else if (!this.#anon || !reads) throw new ApiError(401, "not_signed_in");
       } else if (withCookies && !reads && this.#csrf !== null) headers["X-CSRF-Token"] = this.#csrf;
       if (opts.body !== undefined) headers["Content-Type"] = "application/json";
       if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;

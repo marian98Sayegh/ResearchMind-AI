@@ -1,0 +1,25 @@
+name: Warm up the demo
+# Manual only. Free hosting sleeps when idle; run this a minute before sharing the link so the first visitor does not wait. It runs no research and reads only /healthz and /readyz.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Public demo address, for example https://your-demo.vercel.app"
+        required: true
+permissions: {}
+jobs:
+  warm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake the API and the database
+        env:
+          BASE: ${{ inputs.url }}
+        run: |
+          case "$BASE" in https://*) ;; *) echo "use an https address"; exit 1;; esac
+          for i in $(seq 1 12); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$BASE/v1/meta" || true)
+            echo "attempt $i: $code"
+            [ "$code" = "200" ] && curl -s --max-time 30 "$BASE/v1/meta" && exit 0
+            sleep 10
+          done
+          echo "not ready after 2 minutes"; exit 1

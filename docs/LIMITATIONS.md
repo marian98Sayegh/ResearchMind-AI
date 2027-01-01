@@ -3,11 +3,11 @@
 **Product**
 - Local models and free sources only; analysis uses titles and abstracts (full-text analysis is deferred). Verification quality has no reported accuracy: the labelled benchmark is far below the 30 items per metric needed.
 - The daily n8n workflow is wired to one project and one 07:00 cron. Per-project schedules, a scheduler-token UI and multi-project scheduling are not built.
-- Email: local test mode (a file mailbox) is the only tested path. SMTP code exists but was never run against a real server; there is no bounce handling, MFA, or SSO.
+- Email: local test mode (a file mailbox) is the default. SMTP and Brevo's HTTPS API adapters exist and are covered by mock-transport tests only: no real delivery is part of the automated suite, and free hosts such as Render's free tier block outbound SMTP, so the hosted demo uses the HTTPS API. There is no bounce handling, MFA, or SSO.
 
 **Security and operations**
 - Login/IP throttles and the CSRF key live in process memory; run a single worker per API role. One run executes at a time per process (bounded queue).
-- No TLS termination or public deployment path has been exercised; non-loopback use requires HTTPS and `RM_COOKIE_SECURE=1`.
+- The optional public-demo deployment (docs/DEPLOYMENT.md) terminates TLS at the host and must run as a single instance on a host that may sleep when idle; it serves synthetic data only and keeps research switched off. Non-loopback use requires HTTPS and `RM_COOKIE_SECURE=1`. A multi-user production service has not been built or load-tested.
 - This repository starts from a sanitized snapshot with no earlier history. The private labelled benchmark is not included (the benchmark tooling is); the two tests that need it are skipped.
 - Migrations are forward-only; backups are manual (`pg_dump -Fc`), and a restore drill is not automated.
 

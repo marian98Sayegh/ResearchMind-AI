@@ -1,5 +1,5 @@
 """Stage 10: API hardening end to end (rate limits, lockout, Host and CORS rules, headers, body limits, token expiry). Time is injected, so nothing sleeps."""
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 import pytest
 from backend.researchmind.api import RunExecutor, create_app, token_hash
 from backend.researchmind.security import ApiConfig, ConfigError
@@ -41,9 +41,21 @@ def test_every_response_carries_the_security_headers_and_hsts_only_when_tls_is_c
 
 def test_an_unknown_host_header_is_refused_dns_rebinding_defence(ctl):
     c = client(app_with(ctl))
-    r = c.get("/healthz", headers={"Host": "evil.example"})
-    assert (r.status_code, r.json()) == (400, {"error": "invalid_host"}) and r.headers["x-content-type-options"] == "nosniff"
-    assert client(app_with(ctl, allowed_hosts=("127.0.0.1", "api.internal"))).get("/healthz", headers={"Host": "api.internal:8765"}).status_code == 200
+    for path in ("/v1/meta", "/readyz", "/v1/projects"):
+        r = c.get(path, headers={"Host": "evil.example"})
+        assert (r.status_code, r.json()) == (400, {"error": "invalid_host"}) and r.headers["x-content-type-options"] == "nosniff", path
+    assert c.post("/healthz", headers={"Host": "evil.example"}).status_code == 400  # only GET/HEAD of the liveness path is exempt
+    assert client(app_with(ctl, allowed_hosts=("127.0.0.1", "api.internal"))).get("/v1/meta", headers={"Host": "api.internal:8765"}).status_code == 200
+
+
+def test_the_liveness_probe_answers_whatever_host_a_platform_probe_sends_and_reveals_nothing(ctl):
+    """Render's probe (and the container's own HEALTHCHECK on 127.0.0.1) may not use a name on the allow-list. Only /healthz is exempt; it returns a constant."""
+    c = client(app_with(ctl, allowed_hosts=("api.internal",)))
+    for host in ("evil.example", "10.1.2.3:10000", "127.0.0.1:10000", "api.internal"):
+        r = c.get("/healthz", headers={"Host": host})
+        assert (r.status_code, r.json()) == (200, {"ok": True}) and r.headers["x-content-type-options"] == "nosniff", host
+    assert c.head("/healthz", headers={"Host": "evil.example"}).status_code in (200, 405)
+    assert c.get("/healthz/", headers={"Host": "evil.example"}).status_code == 400  # no look-alike paths
 
 
 # ---------------------------------------------------------------- CORS
@@ -131,7 +143,8 @@ def test_a_good_login_in_between_resets_the_failure_count(ctl):
 
 
 def test_an_expired_token_is_refused_and_a_not_yet_expired_one_works(ctl):
-    yesterday, tomorrow = date.today() - timedelta(days=1), date.today() + timedelta(days=1)
+    today = datetime.now(timezone.utc).date()  # the API compares against the UTC date; date.today() is the local date and differs for hours every day
+    yesterday, tomorrow = today - timedelta(days=1), today + timedelta(days=1)
     c = client(app_with(ctl, hashes={token_hash("expired-token-" + "e" * 30): ("alice", yesterday), token_hash(TOK_A): ("alice", tomorrow)}))
     ghost = "/v1/projects/00000000-0000-4000-8000-000000000000"
     assert c.get(ghost, headers=auth("expired-token-" + "e" * 30)).status_code == 401

@@ -496,6 +496,24 @@ def test_real_delivery_reports_sent_only_from_the_mailer_and_a_failure_is_an_err
     assert q(env.dsn, "SELECT outcome, error_class FROM email_log ORDER BY email_id DESC LIMIT 1") == [{"outcome": "failed", "error_class": "OSError"}]
 
 
+def test_the_https_mail_mode_is_logged_and_a_failed_send_is_an_honest_503_with_the_cause_class_only(env):
+    class Api:
+        mode = "brevo_api"
+        outcome = "sent"
+
+        def send(self, msg):
+            return mail.Delivery("brevo_api", self.outcome, None if self.outcome == "sent" else "Http401")
+    api = Api()
+    b = Browser(build_app(env, accts=Accounts(env.dsn, api, clock=env.clock, hasher=FAST)))
+    ok = b.post("/v1/auth/register", {"email": email(), "password": GOOD}).json()
+    assert ok["mail_mode"] == "brevo_api" and ok["simulated"] is False
+    assert q(env.dsn, "SELECT mode, outcome FROM email_log ORDER BY email_id DESC LIMIT 1") == [{"mode": "brevo_api", "outcome": "sent"}]
+    api.outcome = "failed"
+    bad = b.post("/v1/auth/register", {"email": email(), "password": GOOD})
+    assert (bad.status_code, bad.json()) == (503, {"error": "email_delivery_failed"})
+    assert q(env.dsn, "SELECT mode, outcome, error_class FROM email_log ORDER BY email_id DESC LIMIT 1") == [{"mode": "brevo_api", "outcome": "failed", "error_class": "Http401"}]
+
+
 def test_with_accounts_disabled_the_account_endpoints_answer_503_and_tokens_still_work(ctl):
     c = TestClient(create_app(ctl, token_hashes=HASHES), base_url="http://127.0.0.1:8765")
     assert c.post("/v1/auth/login", json={"email": "a@b.example.test", "password": "x"}).json() == {"error": "accounts_disabled"}

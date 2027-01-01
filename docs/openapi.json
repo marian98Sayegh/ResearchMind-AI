@@ -9,7 +9,8 @@
        {
         "enum": [
          "local_test",
-         "smtp"
+         "smtp",
+         "brevo_api"
         ],
         "type": "string"
        },
@@ -867,6 +868,11 @@
       "title": "Api Version",
       "type": "string"
      },
+     "demo_available": {
+      "default": false,
+      "title": "Demo Available",
+      "type": "boolean"
+     },
      "label": {
       "title": "Label",
       "type": "string"
@@ -878,10 +884,16 @@
      "mode": {
       "enum": [
        "local",
-       "fixture_demo"
+       "fixture_demo",
+       "public_demo"
       ],
       "title": "Mode",
       "type": "string"
+     },
+     "research_enabled": {
+      "default": true,
+      "title": "Research Enabled",
+      "type": "boolean"
      }
     },
     "required": [
@@ -2129,7 +2141,8 @@
        {
         "enum": [
          "local_test",
-         "smtp"
+         "smtp",
+         "brevo_api"
         ],
         "type": "string"
        },
@@ -2646,6 +2659,24 @@
     },
     "security": [],
     "summary": "Healthz"
+   }
+  },
+  "/readyz": {
+   "get": {
+    "description": "Readiness (database reachable). /healthz stays a pure liveness probe, so a sleeping free-tier database never makes the host restart the service.",
+    "operationId": "readyz_readyz_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [],
+    "summary": "Readyz"
    }
   },
   "/v1/auth/change-password": {

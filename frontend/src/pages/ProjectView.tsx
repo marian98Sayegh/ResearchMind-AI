@@ -1,8 +1,7 @@
-import { useState } from "react";
 import type { ApiClient } from "../api/client";
 import { useLoad } from "../lib/hooks";
 import { cleanText, show } from "../lib/sanitize";
-import { Counts, ErrorNote, Loading, Status } from "../components/ui";
+import { Counts, ErrorNote, Loading, Ring, Status } from "../components/ui";
 import { PlanTab } from "./PlanTab";
 import { RunsTab } from "./RunsTab";
 import { ReportTab } from "./ReportTab";
@@ -11,20 +10,25 @@ import { MetricsTab } from "./MetricsTab";
 import { OverviewTab } from "./OverviewTab";
 import { LabTab } from "./LabTab";
 import { ModelsTab } from "./ModelsTab";
+import { Crumbs } from "../components/nav";
+import { useCaps } from "../lib/caps";
+import { navigate, TABS, tabLabel, tabSlug, wsHref, type TabSlug } from "../lib/workspace";
 
-const TABS = ["Overview", "Live lab", "Plan", "Runs & activity", "Report", "Contradictions", "Metrics", "Models"] as const;
-type Tab = (typeof TABS)[number];
 
-export function ProjectView({ client, projectId }: { client: ApiClient; projectId: string }) {
-  const [tab, setTab] = useState<Tab>("Overview");
+export function ProjectView({ client, projectId, tab }: { client: ApiClient; projectId: string; tab: TabSlug }) {
+  const caps = useCaps();
+  const setTab = (t: TabSlug) => navigate(wsHref(projectId, t), { replace: true }); // tabs are part of one page: they do not add Back steps
   const status = useLoad(() => client.project(projectId), [client, projectId]);
   const refresh = status.reload;
   return (
     <section className="project" aria-label="Project">
+      <Crumbs trail={[{ label: "My projects", href: "#/projects" }, { label: status.data ? show(status.data.title) : "Project", href: wsHref(projectId) }, ...(tab === "overview" ? [] : [{ label: tabLabel(tab) }])]} />
+      {status.error?.status === 404 && <div className="callout warn" role="status">This project does not exist or is not yours. <a href="#/projects">Go to My projects</a>.</div>}
       {status.loading && <Loading what="project" />}
       <ErrorNote error={status.error} />
       {status.data && (
         <header className="proj-head">
+          <Ring value={status.data.stopping?.verified_papers} max={status.data.stopping?.target_papers} label="Verified papers toward target" caption="verified" />
           <h2>{show(status.data.title)}</h2>
           <div className="row"><Status value={status.data.status} /><span className="muted">active plan version: {show(status.data.active_plan_version)}</span></div>
           {status.data.stopping && (
@@ -45,17 +49,19 @@ export function ProjectView({ client, projectId }: { client: ApiClient; projectI
         </header>
       )}
       <div role="tablist" aria-label="Project sections" className="tabs">
-        {TABS.map((t) => <button key={t} role="tab" aria-selected={t === tab} className={t === tab ? "on" : ""} onClick={() => setTab(t)}>{t}</button>)}
+        {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={k === tab} className={k === tab ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}
       </div>
-      <div role="tabpanel" aria-label={cleanText(tab)}>
-        {tab === "Overview" && <OverviewTab client={client} projectId={projectId} status={status.data} go={(t) => setTab(t as Tab)} />}
-        {tab === "Live lab" && <LabTab client={client} projectId={projectId} go={(t) => setTab(t as Tab)} />}
-        {tab === "Plan" && <PlanTab client={client} projectId={projectId} onChanged={refresh} />}
-        {tab === "Runs & activity" && <RunsTab client={client} projectId={projectId} onChanged={refresh} stopping={status.data?.stopping} />}
-        {tab === "Report" && <ReportTab client={client} projectId={projectId} coverage={status.data?.coverage as Record<string, Record<string, number>> | undefined} />}
-        {tab === "Contradictions" && <ContradictionsTab client={client} projectId={projectId} />}
-        {tab === "Metrics" && <MetricsTab client={client} projectId={projectId} />}
-        {tab === "Models" && <ModelsTab client={client} projectId={projectId} onChanged={refresh} />}
+      <div role="tabpanel" aria-label={tabLabel(tab)}>
+        {tab === "overview" && <OverviewTab client={client} projectId={projectId} status={status.data} go={(t) => setTab(tabSlug(t))} />}
+        {tab === "live-lab" && <LabTab client={client} projectId={projectId} go={(t) => setTab(tabSlug(t))} />}
+        {tab === "plan" && <PlanTab client={client} projectId={projectId} onChanged={refresh} />}
+        {tab === "runs" && <RunsTab client={client} projectId={projectId} onChanged={refresh} stopping={status.data?.stopping} />}
+        {tab === "report" && <ReportTab client={client} projectId={projectId} coverage={status.data?.coverage as Record<string, Record<string, number>> | undefined} />}
+        {tab === "contradictions" && <ContradictionsTab client={client} projectId={projectId} />}
+        {tab === "metrics" && <MetricsTab client={client} projectId={projectId} />}
+        {tab === "models" && (caps.research
+          ? <ModelsTab client={client} projectId={projectId} onChanged={refresh} />
+          : <div className="callout info" role="note" data-testid="models-off"><strong>Model routing is not available on the public demo.</strong> Choosing models and storing provider keys happens on your own installation, where local Ollama is the default and paid providers stay off until you approve them.</div>)}
       </div>
     </section>
   );

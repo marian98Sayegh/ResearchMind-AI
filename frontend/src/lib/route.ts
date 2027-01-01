@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
 
-export type Route = "home" | "how" | "agents" | "about" | "login" | "register" | "verify" | "reset";
-const PATHS: Record<Route, string> = { home: "#/", how: "#/how", agents: "#/agents", about: "#/about", login: "#/login", register: "#/register", verify: "#/verify-email", reset: "#/reset" };
+export type Route = "home" | "how" | "agents" | "about" | "login" | "register" | "verify" | "reset" | "demo";
+const PATHS: Record<Route, string> = { home: "#/", how: "#/how", agents: "#/agents", about: "#/about", login: "#/login", register: "#/register", verify: "#/verify-email", reset: "#/reset", demo: "#/demo" };
 export const href = (r: Route) => PATHS[r];
 
-const NAMES: Record<string, Route> = { how: "how", agents: "agents", about: "about", login: "login", register: "register", "verify-email": "verify", reset: "reset" };
+const NAMES: Record<string, Route> = { how: "how", agents: "agents", about: "about", login: "login", register: "register", "verify-email": "verify", reset: "reset", demo: "demo" };
 
 /** Hash routing keeps the public pages static: no server routes, no network, and the workspace itself is untouched. A query part (`?token=...`) is ignored here. */
 export function parse(hash: string): Route | null {
   const h = hash.replace(/^#\/?/, "").split("?")[0].replace(/\/$/, "");
   if (h === "") return hash === "" ? null : "home";
+  if (h === "projects" || h.startsWith("projects/")) return "login"; // a workspace deep link needs a session: sign in first, then it opens
   return NAMES[h] ?? "home";
 }
 

@@ -3,7 +3,7 @@ import type { ApiClient } from "../api/client";
 import type { AuthUser, ProjectStatus, ProjectSummary } from "../api/types";
 import { useLoad } from "../lib/hooks";
 import { cleanText } from "../lib/sanitize";
-import { Empty, ErrorNote, Kpi, Loading, Progress, Status } from "../components/ui";
+import { Empty, ErrorNote, Kpi, Loading, Progress, Status, VerdictBar } from "../components/ui";
 import { NewProject } from "./Projects";
 
 const SHOWN = 12; // detail is fetched for this many cards; the sidebar still lists every project
@@ -50,12 +50,14 @@ export function MyProjects({ client, user, onOpen }: { client: ApiClient; user: 
           const st = d?.stopping ?? null;
           return (
             <li key={p.project_id} className="card mp-card">
-              <div className="row" style={{ justifyContent: "space-between" }}><h3>{cleanText(p.title)}</h3><Status value={p.status} /></div>
+              <div className="mp-top"><Status value={p.status} />{p.active_plan_version != null && <span className="muted">plan v{p.active_plan_version}</span>}</div>
+              <h3 title={cleanText(p.title)}>{cleanText(p.title)}</h3>
               {i < SHOWN ? (st
                 ? <><Progress value={st.verified_papers} max={st.target_papers} label="Verified papers toward target" tone={st.target_met ? "ok" : undefined} />
-                    <p className="muted">{st.verified_papers} of {st.target_papers} verified papers{st.target_met ? " · target reached" : ""}</p></>
-                : <p className="muted">{d === undefined ? "Loading progress…" : "Progress unavailable."}</p>) : null}
-              <p className="muted">Plan version {p.active_plan_version ?? "—"} · created <time dateTime={p.created_at}>{cleanText(p.created_at).slice(0, 10)}</time></p>
+                    <p className="muted">{st.verified_papers} of {st.target_papers} verified papers{st.target_met ? " · target reached" : ""}</p>
+                    {d?.coverage && (d.coverage as Record<string, Record<string, number>>).claims && Object.keys((d.coverage as Record<string, Record<string, number>>).claims).length > 0 && <VerdictBar claims={(d.coverage as Record<string, Record<string, number>>).claims} legend={false} />}</>
+                : <p className="muted">{d === undefined ? "Loading progress…" : (p.active_plan_version == null ? "No approved plan yet: progress starts after approval." : "Progress unavailable.")}</p>) : null}
+              <p className="muted mp-meta">Plan version {p.active_plan_version ?? "—"} · created <time dateTime={p.created_at}>{cleanText(p.created_at).slice(0, 10)}</time></p>
               <button onClick={() => onOpen(p.project_id)} aria-label={`Open ${cleanText(p.title)}`}>Open</button>
             </li>
           );

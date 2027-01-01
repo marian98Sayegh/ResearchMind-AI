@@ -63,7 +63,7 @@ def walk(base: str, verify, tok_a: str, tok_b: str, tls: bool) -> None:
         for hdr in ("x-content-type-options", "content-security-policy", "x-frame-options", "cache-control"):
             check(f"security header {hdr}", hdr in c.get("/healthz").headers)
         check("HSTS only with TLS", ("strict-transport-security" in c.get("/healthz").headers) == tls)
-        check("unknown Host header refused", c.get("/healthz", headers={"Host": "evil.example"}).status_code == 400)
+        check("unknown Host header refused", c.get("/v1/meta", headers={"Host": "evil.example"}).status_code == 400)
         check("no CORS for a stranger origin", "access-control-allow-origin" not in c.get("/healthz", headers={"Origin": "https://evil.example"}).headers)
         pre = c.options("/v1/projects", headers={"Origin": DASHBOARD, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization,idempotency-key"})
         check("CORS preflight works for the configured dashboard origin", pre.status_code == 200 and pre.headers.get("access-control-allow-origin") == DASHBOARD)

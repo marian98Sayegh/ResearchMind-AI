@@ -43,6 +43,12 @@ export function ClaimCard({ client, projectId, claimId }: { client: ApiClient; p
         <>
           <div className="meta"><span className="pill">{PUB[c.paper.publication_type] ?? show(c.paper.publication_type)}</span><span className="muted">{show(c.paper.publication_year)}</span>{host(c.paper.url) && <span className="muted src">{host(c.paper.url)}</span>}
             {c.verification ? <Status value={c.verification.verdict} /> : <span className="pill">Not verified</span>}</div>
+          <ol className="chain" aria-label="Evidence chain">
+            <li><strong>Source</strong> {host(c.paper.url) ?? show(c.paper.publication_type)}</li><li className="arrow" aria-hidden="true">→</li>
+            <li><strong>Claim</strong> {TYPE_LABEL[c.claim_type] ?? cleanText(c.claim_type)}</li><li className="arrow" aria-hidden="true">→</li>
+            <li><strong>Evidence</strong> {c.evidence.length}</li><li className="arrow" aria-hidden="true">→</li>
+            <li data-k={c.verification ? (c.verification.verdict === "PASS" ? "pass" : c.verification.verdict === "FAIL" ? "fail" : "warn") : undefined}><strong>Verdict</strong> {c.verification ? cleanText(c.verification.verdict) : "not verified"}</li>
+          </ol>
           <h4 className="ptitle"><ExtLink href={c.paper.url}>{show(c.paper.title)}</ExtLink></h4>
           <p><strong>Claim:</strong> {cleanText(c.statement)} <span className="pill">{TYPE_LABEL[c.claim_type] ?? cleanText(c.claim_type)}</span></p>
           <blockquote>{cleanText(c.quote)}</blockquote>

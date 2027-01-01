@@ -1,0 +1,26 @@
+# Render Blueprint for the public demo API. Nothing here creates or changes anything by itself: you apply it from the Render dashboard (docs/DEPLOYMENT.md).
+# Secrets are declared with `sync: false`, so Render asks for them in its dashboard and they never live in this file or in Git.
+services:
+  - type: web
+    name: researchmind-demo
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free                  # verify the current free-tier limits before relying on it (docs/DEPLOYMENT.md, section 1)
+    autoDeployTrigger: off      # deploys happen when you press "Manual Deploy", never on a push
+    healthCheckPath: /healthz   # liveness only: a sleeping database must not make Render restart the service
+    envVars:
+      - { key: RM_DEPLOY_MODE, value: public_demo }
+      - { key: RM_BEHIND_TLS_PROXY, value: "1" }
+      - { key: RM_SERVE_FRONTEND_DIR, value: /app/dashboard }
+      - { key: RM_TRUST_PROXY_HOPS, value: "2" }           # Vercel rewrite + Render. Verify after the first deploy (docs/DEPLOYMENT.md, section 6)
+      - { key: RM_MAX_SIGNUPS_PER_DAY, value: "20" }
+      - { key: RM_MAX_USERS, value: "200" }
+      - { key: RM_SIGNUPS_PER_IP_PER_HOUR, value: "3" }
+      - { key: RM_MAX_PROJECTS_PER_USER, value: "3" }
+      - { key: RM_MAIL_MODE, value: brevo_api }            # HTTPS (port 443): Render's free web services block outbound SMTP (ports 25/465/587)
+      - { key: DATABASE_URL, sync: false }                 # Neon: the DIRECT (non-pooled) connection string, with sslmode=require
+      - { key: RM_PUBLIC_APP_URL, sync: false }            # https://<your-project>.vercel.app
+      - { key: RM_API_CORS_ORIGINS, sync: false }          # the same value as RM_PUBLIC_APP_URL
+      - { key: RM_API_ALLOWED_HOSTS, sync: false }         # <service>.onrender.com (your Render host name, no scheme)
+      - { key: RM_BREVO_API_KEY, sync: false }             # a Brevo API key (starts with xkeysib-), NOT the SMTP key
+      - { key: RM_MAIL_FROM, sync: false }

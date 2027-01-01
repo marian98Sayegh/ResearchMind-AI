@@ -61,11 +61,21 @@ class ApiConfig:
     rate_auth_per_min: int = 20        # sign-up, sign-in, verification and reset requests, by client address
     account_fail_max: int = 8          # failed sign-ins per account inside 15 minutes before that account answers 429 for a while
     secure_cookies: bool = False       # Secure + __Host- session cookie. Required for anything that is not loopback (checked when accounts are enabled)
+    trust_proxy_hops: int = 0          # reverse proxies in front of this server that append to X-Forwarded-For (0: use the socket address). Read from the RIGHT, never the left
+    max_signups_per_day: int = 0       # 0 = no limit. New accounts created in any rolling 24 h; the daily cap is a cost and abuse ceiling for the hosted demo
+    max_users: int = 0                 # 0 = no limit. Total accounts ever created
+    signups_per_ip_per_hour: int = 0   # 0 = no limit. Sign-up attempts per client address per hour
+    max_projects_per_user: int = 0     # 0 = no limit. Projects one account may own (public demo: a small number)
 
     def __post_init__(self):
         for name in ("rate_ip_per_min", "rate_user_per_min", "rate_runs_per_min", "auth_max_failures", "auth_window_seconds", "rate_auth_per_min", "account_fail_max"):
             if getattr(self, name) < 1:
                 raise ConfigError(f"{name} must be at least 1")
+        for name in ("trust_proxy_hops", "max_signups_per_day", "max_users", "signups_per_ip_per_hour", "max_projects_per_user"):
+            if getattr(self, name) < 0:
+                raise ConfigError(f"{name} must not be negative")
+        if self.trust_proxy_hops > 5:
+            raise ConfigError("trust_proxy_hops above 5 is almost certainly a mistake")
         parse_origins(",".join(self.cors_origins))
         parse_hosts(",".join(self.allowed_hosts))
 
@@ -77,7 +87,23 @@ class ApiConfig:
                    rate_runs_per_min=num("RM_API_RATE_RUNS_PER_MIN", cls.rate_runs_per_min), auth_max_failures=num("RM_API_AUTH_MAX_FAILURES", cls.auth_max_failures),
                    auth_window_seconds=num("RM_API_AUTH_WINDOW_SECONDS", cls.auth_window_seconds), hsts=hsts,
                    rate_auth_per_min=num("RM_API_RATE_AUTH_PER_MIN", cls.rate_auth_per_min), account_fail_max=num("RM_API_ACCOUNT_FAIL_MAX", cls.account_fail_max),
-                   secure_cookies=env.get("RM_COOKIE_SECURE", "").strip().lower() in ("1", "true", "yes") or hsts)
+                   secure_cookies=env.get("RM_COOKIE_SECURE", "").strip().lower() in ("1", "true", "yes") or hsts,
+                   trust_proxy_hops=num("RM_TRUST_PROXY_HOPS", 0), max_signups_per_day=num("RM_MAX_SIGNUPS_PER_DAY", 0), max_users=num("RM_MAX_USERS", 0),
+                   signups_per_ip_per_hour=num("RM_SIGNUPS_PER_IP_PER_HOUR", 0), max_projects_per_user=num("RM_MAX_PROJECTS_PER_USER", 0))
+
+
+def client_address(peer: str | None, forwarded: str | None, hops: int) -> str:
+    """The caller's address. With `hops` trusted proxies in front, each appends the address it saw to X-Forwarded-For, so the true client is `hops` entries
+    from the RIGHT; anything to its left was supplied by the client and is ignored. Malformed or missing data falls back to the socket peer."""
+    import ipaddress
+    if hops > 0 and forwarded:
+        parts = [x.strip() for x in forwarded.split(",")]
+        if len(parts) >= hops:
+            try:
+                return str(ipaddress.ip_address(parts[-hops]))
+            except ValueError:
+                pass
+    return peer or "unknown"
 
 
 def host_allowed(header: str | None, allowed: tuple[str, ...]) -> bool:

@@ -1,0 +1,63 @@
+%%{init: {"flowchart": {"nodeSpacing": 28, "rankSpacing": 46, "padding": 10}}}%%
+flowchart TB
+  subgraph CLIENTS["1 · Clients"]
+    direction LR
+    UI["<b>Dashboard</b><br/>React · TypeScript · Vite"]
+    N8N["<b>n8n schedule</b><br/>daily, optional"]
+  end
+
+  subgraph APIS["2 · Two FastAPI processes"]
+    direction LR
+    ACC["<b>Accounts API</b><br/>:8767 · cookie + CSRF"]
+    SCH["<b>Scheduler API</b><br/>:8765 · bearer token"]
+  end
+
+  CTL["<b>3 · Controller (orchestrator)</b><br/>the only writer<br/>approval · quotas · budget · cache"]
+
+  AGENTS["<b>4 · Nine agents, pure functions</b><br/>Scout · Reader · Verifier · Matcher · Contrast<br/>Critic · Author · Assessor · Tuner"]
+
+  subgraph PORTS["5 · Ports (interfaces)"]
+    direction LR
+    SP["<b>SourceAdapter</b>"]
+    MP["<b>ModelProvider</b>"]
+  end
+
+  subgraph ADAPT["6 · Adapters"]
+    direction LR
+    FREE["<b>OpenAlex · arXiv</b><br/>free sources"]
+    OLL["<b>Ollama</b><br/>local, $0 default"]
+    PAID["<b>Paid provider</b><br/>off · owner-approved · capped"]
+  end
+
+  DB[("<b>PostgreSQL 16 + pgvector</b><br/>projects · evidence · claims · verdicts<br/>reports · cache · usage · accounts")]
+
+  UI -->|"cookie"| ACC
+  N8N -->|"token"| SCH
+  ACC --> CTL
+  SCH --> CTL
+  CTL -->|"run cycle"| AGENTS
+  AGENTS --> SP
+  AGENTS --> MP
+  SP --> FREE
+  MP --> OLL
+  MP -.-> PAID
+  CTL ==>|"commits in one transaction"| DB
+
+  classDef client fill:#dbeafe,stroke:#2563eb,color:#0f172a
+  classDef api fill:#ede9fe,stroke:#7c3aed,color:#0f172a
+  classDef core fill:#fef3c7,stroke:#d97706,color:#0f172a
+  classDef agent fill:#dcfce7,stroke:#16a34a,color:#0f172a
+  classDef port fill:#f1f5f9,stroke:#64748b,color:#0f172a
+  classDef model fill:#fce7f3,stroke:#db2777,color:#0f172a
+  classDef data fill:#e0f2fe,stroke:#0369a1,color:#0f172a
+  class UI,N8N client
+  class ACC,SCH api
+  class CTL core
+  class AGENTS agent
+  class SP,MP port
+  class OLL,PAID model
+  class FREE,DB data
+  style CLIENTS fill:none,stroke:#94a3b8,stroke-dasharray:4 3
+  style APIS fill:none,stroke:#94a3b8,stroke-dasharray:4 3
+  style PORTS fill:none,stroke:#94a3b8,stroke-dasharray:4 3
+  style ADAPT fill:none,stroke:#94a3b8,stroke-dasharray:4 3

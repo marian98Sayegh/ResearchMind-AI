@@ -12,7 +12,7 @@ pytestmark = pytest.mark.db
 # ---------------------------------------------------------------- migrations
 def test_all_migrations_recorded_and_extension_present(conn):
     names = [r[0] for r in conn.execute("SELECT filename FROM public.rm_migrations ORDER BY filename")]
-    assert names == ["001_core.sql", "002_vectors_optional.sql", "003_hardening.sql", "004_stage8.sql", "005_api.sql", "006_claim_types.sql", "007_model_routing.sql", "008_accounts.sql"]
+    assert names == ["001_core.sql", "002_vectors_optional.sql", "003_hardening.sql", "004_stage8.sql", "005_api.sql", "006_claim_types.sql", "007_model_routing.sql", "008_accounts.sql", "009_mail_api_mode.sql"]
     assert conn.execute("SELECT count(*) FROM pg_extension WHERE extname = 'vector'").fetchone()[0] == 1
 
 

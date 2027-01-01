@@ -115,12 +115,12 @@ def test_the_docker_host_name_is_allowed_only_when_configured(ctl):
     pid = mkproject(ctl)
     sched = {token_hash(SCHED): ("alice", None, pid)}
     plain = create_app(ctl, token_hashes=HASHES, pipeline_factory=lambda: None, scheduler_tokens=sched)  # default config: loopback names only
-    assert docker_client(plain).get("/healthz").status_code == 400
+    assert docker_client(plain).get("/v1/meta").status_code == 400
     ok = docker_client(create_app(ctl, token_hashes=HASHES, pipeline_factory=lambda: None, scheduler_tokens=sched, config=HOSTS))
-    assert ok.get("/healthz").status_code == 200 and ok.get(f"/v1/projects/{pid}/eligibility", headers=sauth()).status_code == 200
+    assert ok.get("/v1/meta").status_code == 200 and ok.get(f"/v1/projects/{pid}/eligibility", headers=sauth()).status_code == 200
     from fastapi.testclient import TestClient
     assert TestClient(create_app(ctl, token_hashes=HASHES, pipeline_factory=lambda: None, scheduler_tokens=sched, config=HOSTS),
-                      base_url="http://evil.example:8765").get("/healthz").status_code == 400  # a rebinding host is still refused
+                      base_url="http://evil.example:8765").get("/v1/meta").status_code == 400  # a rebinding host is still refused
 
 
 # ---------------------------------------------------------------- eligibility

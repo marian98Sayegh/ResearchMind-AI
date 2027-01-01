@@ -3,9 +3,11 @@ import type { PlanVersion } from "../api/types";
 import { useAction, useLoad } from "../lib/hooks";
 import { cleanText, microUsd, show } from "../lib/sanitize";
 import { Empty, ErrorNote, Loading, Status, Time } from "../components/ui";
+import { useCaps } from "../lib/caps";
 
 export function PlanTab({ client, projectId, onChanged }: { client: ApiClient; projectId: string; onChanged: () => void }) {
   const versions = useLoad(() => client.planVersions(projectId), [client, projectId]);
+  const caps = useCaps();
   const decide = useAction((key: string, version: number, approve: boolean) => client.decide(projectId, version, approve, key));
   async function act(v: number, approve: boolean) {
     if (await decide.run(v, approve)) { versions.reload(); onChanged(); }
@@ -29,7 +31,7 @@ export function PlanTab({ client, projectId, onChanged }: { client: ApiClient; p
             <dt>Stopping criteria</dt><dd>{v.stopping_criteria.map(cleanText).join("; ") || "—"}</dd>
             <dt>Approved</dt><dd>{v.approved_by ? <>by {cleanText(v.approved_by)} at <Time value={v.approved_at} /></> : "not approved"}</dd>
           </dl>
-          {v.state === "pending" && (
+          {v.state === "pending" && !caps.readOnly && (
             <div className="row">
               <button disabled={decide.busy} onClick={() => act(v.version, true)}>Approve</button>
               <button className="danger" disabled={decide.busy} onClick={() => act(v.version, false)}>Reject</button>

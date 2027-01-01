@@ -2,7 +2,7 @@ import type { ApiClient } from "../api/client";
 import type { ProjectStatus } from "../api/types";
 import { useLoad } from "../lib/hooks";
 import { cleanText, microUsd, show } from "../lib/sanitize";
-import { Counts, Kpi, Loading, Progress, Status } from "../components/ui";
+import { Counts, Kpi, Loading, Progress, Status, VerdictBar } from "../components/ui";
 import { Pipeline } from "../components/pipeline";
 
 const num = (v: unknown) => (typeof v === "number" ? v : 0);
@@ -48,6 +48,11 @@ export function OverviewTab({ client, projectId, status, go }: { client: ApiClie
       </section>
 
       <div className="grid">
+        <section className="card" aria-label="Verification results">
+          <h3>Verification results</h3>
+          {Object.keys(claims).length ? <VerdictBar claims={claims} /> : <p className="muted" style={{ margin: 0 }}>No claims verified yet.</p>}
+          <p className="muted">Only PASS claims can be cited in the report. <button className="sm ghost" onClick={() => go("Report")}>Open report</button></p>
+        </section>
         <section className="card" aria-label="Papers">
           <h3>Papers by status</h3><Counts data={papers} empty="no papers yet" />
         </section>

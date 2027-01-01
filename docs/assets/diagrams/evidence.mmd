@@ -1,0 +1,19 @@
+%%{init: {"flowchart": {"nodeSpacing": 30, "rankSpacing": 36, "padding": 10}}}%%
+flowchart TB
+  EV["<b>Evidence</b><br/>title and abstract, stored append-only"] --> CL["<b>Claim</b><br/>verbatim quote + reported numbers"]
+  CL --> CODE{"<b>Code checks</b><br/>quote found in the evidence?<br/>numbers match? access level enough?"}
+  CODE -- "no" --> REJ["<b>Rejected</b><br/>never shown as a finding"]
+  CODE -- "yes" --> VER["<b>Verification verdict</b><br/>PASS · FAIL · INSUFFICIENT_EVIDENCE · NEEDS_REVIEW"]
+  VER -- "FAIL, INSUFFICIENT or NEEDS_REVIEW" --> HOLD["<b>Held back</b><br/>counted and disclosed, not cited"]
+  VER -- "PASS" --> SYN["<b>Synthesis</b><br/>statements, each naming its claim ids"]
+  SYN --> FK{"<b>Database rule</b><br/>a citation must reference a PASS verification"}
+  FK --> REP["<b>Report</b><br/>rendered by code, with disclosures"]
+
+  classDef ok fill:#dcfce7,stroke:#16a34a,color:#0f172a
+  classDef warn fill:#fef3c7,stroke:#d97706,color:#0f172a
+  classDef bad fill:#fee2e2,stroke:#dc2626,color:#0f172a
+  classDef info fill:#e0f2fe,stroke:#0369a1,color:#0f172a
+  class EV,CL info
+  class CODE,FK warn
+  class REJ,HOLD bad
+  class VER,SYN,REP ok

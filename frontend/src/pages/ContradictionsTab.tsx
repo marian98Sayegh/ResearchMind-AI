@@ -6,6 +6,13 @@ import { Disclosures, Empty, ErrorNote, ExtLink, Loading, Status } from "../comp
 
 type SideT = Contradiction["left"];
 
+/** The server records each dissent as `{claim, position}` (the retained finding's statement and where it stands). Never stringify the object itself. */
+export function dissentLine(d: Record<string, unknown>): string {
+  const position = cleanText(d.position ?? "").trim();
+  const claim = cleanText(d.claim ?? "").trim();
+  return [position, claim].filter(Boolean).join(": ") || "(no detail recorded)";
+}
+
 function Side({ side, title }: { side: SideT; title: string }) {
   const ctx = (c: Record<string, unknown>) => Object.entries(c).map(([k, v]) => `${cleanText(k)}=${cleanText(typeof v === "string" ? v : JSON.stringify(v))}`).join("; ") || "—";
   return (
@@ -43,7 +50,12 @@ export function ContradictionsTab({ client, projectId }: { client: ApiClient; pr
               <div className="two"><Side side={c.left} title="Finding A" /><Side side={c.right} title="Finding B" /></div>
               {!c.decision && c.decisions.length > 1 && <p className="muted">Review decisions differ between the underlying claim pairs: {c.decisions.map((d) => cleanText(d.outcome)).join(", ")}.</p>}
               {c.decision_rationale && <p><strong>Decision rationale:</strong> {cleanText(c.decision_rationale)}</p>}
-              {c.dissent.length > 0 && <p className="muted">Dissent: {c.dissent.map(cleanText).join("; ")}</p>}
+              {c.dissent.length > 0 && (
+                <div className="muted" data-testid="dissent">
+                  <strong>Dissent retained:</strong>
+                  <ul className="plainlist">{c.dissent.map((d, i) => <li key={i}>{dissentLine(d)}</li>)}</ul>
+                </div>
+              )}
             </article>
           ))}
         </>

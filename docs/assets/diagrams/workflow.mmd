@@ -1,0 +1,22 @@
+%%{init: {"flowchart": {"nodeSpacing": 30, "rankSpacing": 34, "padding": 10}}}%%
+flowchart TB
+  REQ["<b>Research request</b><br/>question, scope, target, daily cap, $0 budget<br/>approved by the owner"] --> ELIG["<b>Eligibility check</b><br/>approved plan · quota left · no open run"]
+  ELIG --> A1["<b>Scout</b><br/>searches free sources, de-duplicates"]
+  A1 --> A2["<b>Reader</b><br/>extracts claims with verbatim quotes and numbers"]
+  A2 --> A3["<b>Verifier</b><br/>code checks, then a verdict per claim"]
+  A3 --> A4["<b>Matcher</b> · <b>Contrast</b><br/>group repeats, flag disagreements"]
+  A4 --> Q{"Conflict?"}
+  Q -- yes --> DEB["<b>Bounded debate</b><br/>then human review"]
+  Q -- no --> A5
+  DEB --> A5["<b>Critic</b><br/>challenges weak or over-reaching claims"]
+  A5 --> A6["<b>Author</b><br/>structured statements, each with claim ids"]
+  A6 --> REP["<b>Report</b><br/>rendered by code, cites PASS verdicts only"]
+  REP --> A7["<b>Assessor</b> · <b>Tuner</b><br/>evaluation and improvement proposals<br/>(proposals need human approval)"]
+  A7 --> COMMIT[("<b>Commit</b><br/>results, cache and usage<br/>in one transaction")]
+
+  classDef step fill:#dcfce7,stroke:#16a34a,color:#0f172a
+  classDef gate fill:#fef3c7,stroke:#d97706,color:#0f172a
+  classDef end1 fill:#e0f2fe,stroke:#0369a1,color:#0f172a
+  class A1,A2,A3,A4,A5,A6,A7 step
+  class REQ,ELIG,Q,DEB gate
+  class REP,COMMIT end1

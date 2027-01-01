@@ -3,6 +3,7 @@ import { LabScene, CHAPTERS, focusX } from "../../components/labscene";
 import { DUTIES } from "../../components/duties";
 import { agentDef } from "../../components/agents";
 import { href } from "../../lib/route";
+import { publicDemo } from "../../lib/config";
 import { useTimeline } from "../../lib/timeline";
 
 const reduced = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -25,7 +26,10 @@ export function Home() {
       <section className="home-text" aria-labelledby="h1">
         <h1 id="h1">Your Intelligent Research Team, <em>Working</em> Around the Clock.</h1>
         <p className="lead">Nine specialised agents find papers, check every claim against its source, and write a cited report. On your machine, at $0 by default.</p>
-        <a className="cta" href={href("login")}>Launch Workspace</a>
+        {publicDemo()
+          ? <><p className="endlinks"><a className="cta" href={href("demo")}>Explore Demo</a><a className="quiet" href={href("login")}>Launch Workspace</a></p>
+            <p className="muted demo-note">The demo is a read-only project made of synthetic data. No sign-up needed.</p></>
+          : <a className="cta" href={href("login")}>Launch Workspace</a>}
       </section>
 
       <div className="journey">
@@ -50,7 +54,7 @@ export function Home() {
 
       <section className="home-end">
         <p className="lead">Every claim in a report traces back to a quote and a source.</p>
-        <p className="endlinks"><a className="cta" href={href("login")}>Launch Workspace</a><a className="quiet" href={href("how")}>How it works →</a></p>
+        <p className="endlinks">{publicDemo() && <a className="cta" href={href("demo")}>Explore Demo</a>}<a className={publicDemo() ? "quiet" : "cta"} href={href("login")}>Launch Workspace</a><a className="quiet" href={href("how")}>How it works →</a></p>
       </section>
     </div>
   );

@@ -83,7 +83,7 @@ sequenceDiagram
   participant D as Dashboard
   participant A as Accounts API
   participant P as PostgreSQL
-  participant M as Mailer (local test or SMTP)
+  participant M as Mailer (local test, SMTP or Brevo API)
   U->>D: email + password
   D->>A: POST /v1/auth/register
   A->>P: user (pending, Argon2id hash), token hash

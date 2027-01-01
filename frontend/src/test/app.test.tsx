@@ -135,7 +135,7 @@ describe("dashboard", () => {
     const side = (id: string, t: string, ids: string[] = [id]) => ({ claim_id: id, statement: t, quote: `quote ${id}`, context: { locator: "abstract" }, paper, limitations: [], claims: ids.map(one) });
     const { user } = await signIn(base(META_DEMO, [
       (u) => (u.pathname.endsWith("/plan-versions") ? { body: { versions: [] } } : undefined),
-      (u) => (u.pathname.endsWith("/contradictions") ? { body: { disclosures: DISCLOSURES, items: [{ pair_id: "a:b", relation_id: "rel1", relation_ids: ["rel1", "rel2"], label: "candidate_contradiction", rationale: "opposite direction", left: side("a", "improves 8%", ["a", "a2"]), right: side("b", "worsens 5%"), decision: "needs_human_review", decision_rationale: "no debater", decisions: [], dissent: [] }] } } : undefined),
+      (u) => (u.pathname.endsWith("/contradictions") ? { body: { disclosures: DISCLOSURES, items: [{ pair_id: "a:b", relation_id: "rel1", relation_ids: ["rel1", "rel2"], label: "candidate_contradiction", rationale: "opposite direction", left: side("a", "improves 8%", ["a", "a2"]), right: side("b", "worsens 5%"), decision: "needs_human_review", decision_rationale: "no debater", decisions: [], dissent: [{ claim: "improves 8%", position: "left finding retained" }, { claim: "worsens 5%", position: "right finding retained" }] }] } } : undefined),
     ]));
     await open(user);
     await user.click(screen.getByRole("tab", { name: "Contradictions" }));
@@ -146,6 +146,11 @@ describe("dashboard", () => {
     for (const q of ["quote a", "quote a2", "quote b"]) expect(screen.getByText(q)).toBeInTheDocument(); // every claim's quote is kept
     for (const l of ["Limitations: limit a", "Limitations: limit a2", "Limitations: limit b"]) expect(screen.getByText(l)).toBeInTheDocument();
     expect(screen.getByText(/2 supporting claims/)).toBeInTheDocument();
+    // dissent arrives as {claim, position} objects (what the backend records); each must read as a sentence, never "[object Object]"
+    const dissent = screen.getByTestId("dissent");
+    expect(within(dissent).getByText("left finding retained: improves 8%")).toBeInTheDocument();
+    expect(within(dissent).getByText("right finding retained: worsens 5%")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/\[object Object\]/);
     expect(screen.getByTestId("disclosures")).toBeInTheDocument();
   });
 

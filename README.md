@@ -1,28 +1,135 @@
-# ResearchMind AI V2.1
+<div align="center">
 
-**Created by Marian Sayegh.** A personal portfolio project (© 2026 Marian Sayegh, all rights reserved; published for viewing and evaluation, not open source: see [LICENSE](LICENSE)). Third-party software keeps its own licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+<img src="docs/assets/brand/banner.png" alt="ResearchMind AI V2.1: nine agents, every claim verified against its evidence" width="100%">
 
-A local, autonomous multi-agent academic research platform: it searches free sources, extracts claims with citations, verifies them against the evidence, debates conflicts and writes a report whose every statement is traceable. **Local models and free sources only: no paid API is reachable through the API or the dashboard** (budget is fixed at $0; the optional Anthropic pilot code is gated and off by default).
+**An autonomous multi-agent research platform where every statement in the report traces back to a verified source.**
 
-Status: working local system, not a deployed service. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md) before relying on it.
+Created by **Marian Sayegh**
 
-## Project Demo
+![Python 3.13](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![React 18](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-4169E1?logo=postgresql&logoColor=white)
+![Ollama](https://img.shields.io/badge/Local%20models-Ollama-000000)
+
+[Demo](#product-demo) · [How it works](#how-it-works) · [Architecture](#system-architecture) · [Features](#key-engineering-features) · [Security](#security-and-reliability) · [Installation](#installation-and-quick-start) · [Documentation](#documentation-and-project-ownership)
+
+</div>
+
+> **Status:** a working local application. It runs on local models and free sources only (budget fixed at $0). The repository also contains an optional configuration for hosting a read-only, synthetic-data public demo on free tiers ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)); live research is switched off in that mode. Read [Limitations and deployment](#limitations-and-deployment) before relying on it.
+
+---
+
+## Product demo
 
 [![Watch the ResearchMind AI promotional film (57 seconds, narrated)](docs/images/promo-thumbnail.jpg)](https://github.com/marian98Sayegh/ResearchMind-AI/releases/tag/v2.1-demo-video)
 
-**[▶ Watch the 57-second narrated film](https://github.com/marian98Sayegh/ResearchMind-AI/releases/tag/v2.1-demo-video)** ([direct MP4 download, 1080p, about 71 MB](https://github.com/marian98Sayegh/ResearchMind-AI/releases/download/v2.1-demo-video/ResearchMind_AI_promo_narrated.mp4)). The video is attached to a GitHub Release so the repository itself stays small.
+**[▶ Watch the 57-second narrated film](https://github.com/marian98Sayegh/ResearchMind-AI/releases/tag/v2.1-demo-video)** ([direct MP4 download, 1080p, about 71 MB](https://github.com/marian98Sayegh/ResearchMind-AI/releases/download/v2.1-demo-video/ResearchMind_AI_promo_narrated.mp4)). The video is attached to a GitHub Release so the repository stays small. It is an original animation: its story, characters, score and narration are illustrative and contain no real research data. It shows a stylised agent lineup; the product's actual nine agents are listed [below](#the-nine-agents).
 
-ResearchMind AI is an autonomous research assistant built from nine cooperating AI agents: an Orchestrator that plans the work, and specialists that search free scholarly sources, read papers, verify every claim against its evidence, compare and challenge findings, and write the final report. Each finding in that report traces back to a cited source and a recorded verification verdict, and anything unsupported is flagged instead of presented as fact. Projects, evidence, verdicts and reports are kept in a persistent PostgreSQL memory, so scheduled runs pick up where the last one stopped and reuse earlier results instead of repeating work.
+### The product, as it runs
 
-*The film is an original animation. Its story, characters, scenes, score and narration are illustrative and contain no real research data. Created by Marian Sayegh.*
+Every screenshot below is a real capture of the dashboard running the bundled **fixture demo**: synthetic data (a fictional "SyntheticMath" benchmark), no network, no model, no cost. It is labelled as synthetic inside the app. See [docs/DEMO_DATA.md](docs/DEMO_DATA.md).
 
-![ResearchMind landing page](docs/images/landing.png)
-
-| Fixture demo (synthetic data) | My projects (test account) |
+| | |
 |---|---|
-| ![Fixture demo overview](docs/images/demo-overview.png) | ![My projects](docs/images/my-projects.png) |
+| ![Project overview with target progress, claim counts and the research pipeline](docs/assets/screenshots/overview.png) | ![Live research lab: each agent at its desk with its task count](docs/assets/screenshots/live-lab.png) |
+| **Overview.** Progress toward the approved target, verified claims, token use, and the pipeline stage by stage. | **Live lab.** Each agent at its station, showing what the server recorded for it. |
+| ![Report findings, each with its author wording, quantities and uncertainty](docs/assets/screenshots/report-findings.png) | ![Agent roster page](docs/assets/screenshots/agents.png) |
+| **Report.** Findings carry numbered citations, the reported quantities and an explicit uncertainty note. Conflicting findings are kept side by side, not merged. | **Agents.** The roster, one job per agent, in the product's own words. |
 
-## Architecture
+<details>
+<summary>More screens: plan, activity, contradictions, metrics, models</summary>
+
+| | |
+|---|---|
+| ![Plan](docs/assets/screenshots/plan.png) | ![Runs and activity](docs/assets/screenshots/runs-activity.png) |
+| ![Contradictions](docs/assets/screenshots/contradictions.png) | ![Metrics](docs/assets/screenshots/metrics.png) |
+| ![Models and budget](docs/assets/screenshots/models.png) | ![How it works page](docs/assets/screenshots/how-it-works.png) |
+
+</details>
+
+---
+
+## The problem and the solution
+
+**The problem.** Language models write fluent summaries whether or not the sources support them. In research, a confident sentence with an invented number or a quote that is not in the paper is worse than no sentence at all, and a one-shot chat gives you no way to see which statement rests on which source.
+
+**The approach.** ResearchMind splits the work across specialised agents and puts the guarantees in code and in the database, not in prompts:
+
+- a claim must carry a **verbatim quote**, and code checks that the quote really occurs in the stored evidence;
+- every claim gets a recorded **verdict** (PASS, FAIL, INSUFFICIENT_EVIDENCE or NEEDS_REVIEW);
+- the report is **rendered by code** and can cite only PASS verdicts; the database itself rejects any other citation;
+- conflicting findings are **flagged and kept side by side** for human review, never silently resolved;
+- everything is stored in PostgreSQL, so a run that stops resumes from its last checkpoint and unchanged papers are served from cache instead of being re-analysed.
+
+---
+
+## How it works
+
+### The nine agents
+
+The **Controller** is the orchestrator: it enforces approval, quotas and budget and is the only component allowed to write state. The nine agents are pure functions that the Controller calls.
+
+| Agent | Role | What it does |
+|---|---|---|
+| **Scout** | Research | Searches the free sources named in the approved plan, removes duplicates and queues candidate papers within the daily cap. |
+| **Reader** | Analysis | Reads each accepted paper (titles and abstracts today) and extracts claims, each with a verbatim quote. |
+| **Verifier** | Verification | Checks every claim against its evidence: the quote must occur, numbers must match, then a model judges support. |
+| **Matcher** | Redundancy | Groups claims from different papers that say the same thing, so repeated wording is not counted as independent replication. |
+| **Contrast** | Contradiction | Flags candidate contradictions between verified claims for human review. |
+| **Critic** | Critique | Challenges weak, over-general or unsupported claims before they reach the report. |
+| **Author** | Synthesis | Writes structured statements, each naming the claim ids it rests on. |
+| **Assessor** | Evaluation | Evaluates the run. |
+| **Tuner** | Optimization | Proposes improvements; proposals need human approval. |
+
+### From request to verified report
+
+1. **Request.** The owner states the question, scope, target, daily cap and a $0 budget, and approves the plan. Nothing runs before approval.
+2. **Eligibility.** The Controller checks the approved plan, remaining quota and that no run is already open.
+3. **Research and reading.** Scout finds and de-duplicates papers; Reader extracts claims with quotes.
+4. **Verification.** Code checks first, then a model verdict per claim.
+5. **Comparison.** Matcher groups repeats; Contrast flags disagreements, which go to a bounded debate and then human review.
+6. **Challenge and synthesis.** Critic challenges weak claims; Author writes statements that name their claim ids.
+7. **Report and commit.** The report is rendered by code from PASS verdicts only, and results, cache and usage commit in one transaction.
+
+<details>
+<summary>Diagram: the nine-agent workflow</summary>
+
+<img src="docs/assets/diagrams/workflow.png" alt="Workflow from research request through eligibility, Scout, Reader, Verifier, Matcher and Contrast, bounded debate, Critic, Author, report, Assessor and Tuner, to commit" width="340">
+
+Editable source: [workflow.mmd](docs/assets/diagrams/workflow.mmd)
+
+</details>
+
+### Evidence tracing and verification verdicts
+
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 28, "rankSpacing": 40, "padding": 10}}}%%
+flowchart TB
+  EV["<b>Evidence</b><br/>title and abstract, append-only"] --> CL["<b>Claim</b><br/>verbatim quote + reported numbers"]
+  CL --> CK{"<b>Code checks</b><br/>quote in evidence?<br/>numbers match?"}
+  CK -->|"no"| REJ["<b>Rejected</b><br/>never shown as a finding"]
+  CK -->|"yes"| VD["<b>Verdict</b><br/>PASS · FAIL<br/>INSUFFICIENT_EVIDENCE<br/>NEEDS_REVIEW"]
+  VD -->|"FAIL, INSUFFICIENT<br/>or NEEDS_REVIEW"| HELD["<b>Held back</b><br/>counted and disclosed,<br/>not cited"]
+  VD -->|"PASS"| SYN["<b>Synthesis</b><br/>statements name claim ids"]
+  SYN --> DBR{"<b>Database rule</b><br/>citation must reference<br/>a PASS verification"}
+  DBR --> REP["<b>Report</b><br/>rendered by code,<br/>with disclosures"]
+
+  classDef ev fill:#e0f2fe,stroke:#0369a1,color:#0f172a
+  classDef gate fill:#fef3c7,stroke:#d97706,color:#0f172a
+  classDef ok fill:#dcfce7,stroke:#16a34a,color:#0f172a
+  classDef bad fill:#fee2e2,stroke:#dc2626,color:#0f172a
+  class EV,CL ev
+  class CK,DBR gate
+  class VD,SYN,REP ok
+  class REJ,HELD bad
+```
+
+---
+
+## System architecture
+
 ```mermaid
 %%{init: {"flowchart": {"nodeSpacing": 28, "rankSpacing": 48, "padding": 10}}}%%
 flowchart TB
@@ -90,14 +197,80 @@ flowchart TB
   style MODELS fill:none,stroke:#94a3b8,stroke-dasharray:4 3
   style DATA fill:none,stroke:#94a3b8,stroke-dasharray:4 3
 ```
-The Controller is the only component that changes state, so no endpoint, script or agent can bypass the approval, quota and budget gates. Agent roles are pure functions behind ports for sources and models; PostgreSQL is the single source of truth. Per-diagram detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-- **Synthetic demo data and security fixtures:** [docs/DEMO_DATA.md](docs/DEMO_DATA.md)
-- **Full architecture notes with diagrams and screenshots:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- **Accounts** (Argon2id, verified email, server-side sessions, CSRF, per-user ownership): [docs/ACCOUNTS.md](docs/ACCOUNTS.md)
-- **API contract:** [docs/API.md](docs/API.md), `docs/openapi.json`; **dashboard:** [docs/DASHBOARD.md](docs/DASHBOARD.md); **n8n scheduling:** [docs/SCHEDULING.md](docs/SCHEDULING.md)
-- **Design:** [SOP_V2.1.md](SOP_V2.1.md), [AGENT.md](AGENT.md), `skills/<role>/SKILL.md`, [TEST_PLAN.md](TEST_PLAN.md); migrations in `database/`.
 
-## Quick start
+The Controller is the only component that changes state, so no endpoint, script or agent can bypass the approval, quota and budget gates. Agent roles are pure functions behind two ports (sources and models); PostgreSQL is the single source of truth. Accounts and scheduling run as two separate FastAPI processes with different credentials.
+
+<details>
+<summary>Alternative view: layers, ports and adapters (image)</summary>
+
+<img src="docs/assets/diagrams/architecture.png" alt="Layered architecture: clients, two FastAPI processes, Controller, nine agents, ports and adapters, PostgreSQL" width="480">
+
+Editable source: [architecture.mmd](docs/assets/diagrams/architecture.mmd). More diagrams and notes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+</details>
+
+---
+
+## Key engineering features
+
+| Area | What is implemented |
+|---|---|
+| **Multi-agent orchestration** | A single Controller owns all writes. Agents are pure functions behind `SourceAdapter` and `ModelProvider` ports, so sources and models are swappable and testable with fixtures. One open run per project, leases and bounded retries. |
+| **Evidence verification** | Verbatim-quote and number checks in code before any model verdict; four verdicts; the report can cite PASS only, enforced by a composite foreign key in PostgreSQL. |
+| **Persistent research memory** | PostgreSQL 16 with pgvector holds projects, evidence, claims, verdicts, reports, cache and usage. Evidence is append-only. An interrupted run resumes from its checkpoint; unchanged papers are reused from cache. |
+| **Accounts and ownership** | Registration with verified email, Argon2id password hashing, server-side sessions, per-user ownership: another user's project answers 404. |
+| **API design** | FastAPI with a committed OpenAPI contract (`docs/openapi.json`) checked in CI, generated TypeScript types for the dashboard, idempotency keys on state-changing calls. |
+| **Scheduling** | Optional daily run through n8n, calling a scheduler API with a project-scoped bearer token. The workflow ships disabled as a template. |
+| **Model routing** | Per-agent routing to local Ollama (default, $0). A paid provider is gated, off by default and never used as an automatic fallback. |
+| **Automated testing** | Python unit and PostgreSQL integration suites, frontend unit tests, Playwright end-to-end tests, and security regression tests. See [Testing and CI](#testing-and-ci). |
+
+---
+
+## Technology stack
+
+| Responsibility | Technology |
+|---|---|
+| Backend and APIs | Python 3.13, FastAPI, Uvicorn, Pydantic v2 |
+| Persistence | PostgreSQL 16 with pgvector via psycopg 3; forward-only SQL migrations (`database/001` to `009`); Docker Compose for the database |
+| Authentication | argon2-cffi (Argon2id), server-side sessions |
+| Email | Local file mailbox (default, simulated), SMTP, or Brevo's HTTPS transactional API (optional) |
+| Local models | Ollama (default `qwen2.5:7b`); optional, gated Anthropic SDK code for an approved pilot, off by default |
+| Free sources | OpenAlex, arXiv |
+| Frontend | React 18, TypeScript, Vite 7 |
+| Testing | pytest, Vitest, Playwright |
+| Automation and CI | GitHub Actions, n8n (optional scheduler), pip-audit, npm audit, gitleaks |
+
+---
+
+## Security and reliability
+
+These are the mechanisms the code implements; nothing here is a guarantee beyond them. Details in [docs/ACCOUNTS.md](docs/ACCOUNTS.md).
+
+- **Ownership isolation.** Project data is visible only to its owner; access to another user's project returns 404.
+- **Sessions and CSRF.** Server-side sessions (only a hash of the session id is stored), HttpOnly cookie, idle and absolute expiry. Cookie-authenticated writes require a CSRF token and an allowed `Origin`.
+- **Passwords and abuse limits.** Argon2id with per-hash salt, length and common-password checks, per-IP and per-account login throttling.
+- **Two API roles.** The browser API accepts cookies only; the scheduler API accepts a project-scoped token only. Tokens cannot act on other projects.
+- **Idempotency.** Every state-changing call is idempotent, so retries do not duplicate runs.
+- **Budget and cost control.** The budget is fixed at $0 on local models; a paid model needs its own explicit approval and cap, and is never a fallback.
+- **Secret handling.** No secrets in the repository; `.env` and `.secrets/` are git-ignored, and a test fails if a live secret is tracked. CI runs a gitleaks scan.
+- **Public-demo isolation.** In the optional `public_demo` mode the controller refuses to start any run, the server refuses to start if it holds provider keys or bearer/admin tokens, anonymous visitors can only read the synthetic demo project, and registration has daily and per-address ceilings.
+- **Honest UI.** Nothing is emailed in local test mode and the UI says so; demo data is labelled synthetic; prompt-injection text inside papers is treated as data.
+
+---
+
+## Testing and CI
+
+| Suite | Command | Covers |
+|---|---|---|
+| Python unit and integration | `pytest` | contracts, security, accounts, controller, pipeline, API, migrations (integration runs against PostgreSQL) |
+| Frontend | `cd frontend && npm run ci` | type-check, Vitest, production build |
+| End-to-end | `cd frontend && npm run e2e` | Playwright: register, verify, log in, create a project, log out |
+
+GitHub Actions ([ci.yml](.github/workflows/ci.yml)) runs the Python unit and integration jobs, the frontend job, the Playwright job, `pip-audit` and `npm audit`, and a gitleaks secret scan, and checks that the committed OpenAPI contract and generated frontend types are current. Two integration tests need a private labelled benchmark that is not in this repository and are skipped here. Current results are on the repository's Actions tab; none are quoted in this README.
+
+---
+
+## Installation and Quick Start
 
 Follow the steps in order. Commands run from the project folder unless a step says otherwise. More detail: [docs/INSTALL.md](docs/INSTALL.md).
 
@@ -238,13 +411,37 @@ Linux and macOS:
 - Stop the API and dashboard with Ctrl+C in their windows. Stop the database with `docker compose stop db`; start it again with `docker compose up -d db`.
 - `Port 5173 is already in use`: close whatever else is using it; the dashboard needs that exact port.
 - Database connection errors: make sure Docker is running, then repeat step 3.
-- Run the test suites: see [Tests and CI](#tests-and-ci).
+- Run the test suites: see [Testing and CI](#testing-and-ci).
 
-## Tests and CI
-`pytest` (unit + PostgreSQL integration), `cd frontend && npm run ci` (types, vitest, build), `npm run e2e` (Playwright: register, verify, log in, create a project, log out). GitHub Actions (`.github/workflows/ci.yml`) runs all of them plus `pip-audit`, `npm audit` and a gitleaks scan.
+---
 
-## Safety rules the code enforces
-No secrets in the repository (`.env`, `.secrets/` are git-ignored; a test fails if a live secret is tracked) · project data visible only to its owner · scheduler tokens act for one project only · every state-changing call is idempotent · a report can only cite a PASS verification · nothing is sent by email in local test mode, and the UI says so.
+## Limitations and deployment
 
-## Copyright
-© 2026 Marian Sayegh. All rights reserved. The notice in [LICENSE](LICENSE) covers only the original material in this repository (code, documentation, diagrams, screenshots, synthetic demo data). Third-party dependencies are listed with their licenses in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); none of their source code is included here.
+ResearchMind is a **working local application**. It includes an optional, read-only public-demo configuration, but this repository does not operate a hosted service. Summary of [docs/LIMITATIONS.md](docs/LIMITATIONS.md):
+
+- Analysis uses titles and abstracts; full-text analysis is not built. Verification quality has no reported accuracy figure yet: the labelled benchmark is too small.
+- Local models and free sources only. Email works in a local test mode (a file mailbox), or through SMTP or Brevo's HTTPS API; the two real-delivery paths are covered by mock-transport tests only, and there is no bounce handling, MFA or SSO.
+- One run executes at a time per process, and throttles live in process memory, so each API role needs a single worker.
+
+The optional free-tier demo deployment ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)) terminates TLS at the host and serves synthetic data only. Free hosts sleep when idle and lose local files on restart, and throttles live in process memory, so it must run as a single instance. A real multi-user service would still require a shared store for throttling and multiple workers, automated backups and restore drills, and a measured verification benchmark. Non-loopback use is refused by the accounts API unless HTTPS is configured.
+
+---
+
+## Documentation and project ownership
+
+| Topic | Where |
+|---|---|
+| Architecture notes, diagrams, screenshots | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| Installation detail | [docs/INSTALL.md](docs/INSTALL.md) |
+| Optional free-tier public demo (Render, Neon, Vercel, Brevo) | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
+| Accounts and security | [docs/ACCOUNTS.md](docs/ACCOUNTS.md) |
+| API contract | [docs/API.md](docs/API.md), [docs/openapi.json](docs/openapi.json) |
+| Dashboard | [docs/DASHBOARD.md](docs/DASHBOARD.md) |
+| n8n scheduling | [docs/SCHEDULING.md](docs/SCHEDULING.md) |
+| Synthetic demo data and security fixtures | [docs/DEMO_DATA.md](docs/DEMO_DATA.md) |
+| Known limitations | [docs/LIMITATIONS.md](docs/LIMITATIONS.md) |
+| Design documents | [SOP_V2.1.md](SOP_V2.1.md), [AGENT.md](AGENT.md), `skills/<role>/SKILL.md`, [TEST_PLAN.md](TEST_PLAN.md); migrations in `database/` |
+
+### Copyright
+
+**Created by Marian Sayegh.** A personal portfolio project. © 2026 Marian Sayegh, all rights reserved; published for viewing and evaluation, not open source: see [LICENSE](LICENSE). The notice covers only the original material in this repository (code, documentation, diagrams, screenshots, synthetic demo data). Third-party software keeps its own licenses and is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); none of its source code is included here.

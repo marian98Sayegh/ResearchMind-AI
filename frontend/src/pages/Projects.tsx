@@ -1,16 +1,19 @@
 import { useState } from "react";
+import { Modal } from "../components/modal";
 import type { ApiClient } from "../api/client";
 import type { CreateProject, ProjectSummary } from "../api/types";
 import { useAction, useLoad } from "../lib/hooks";
 import { cleanText } from "../lib/sanitize";
 import { ErrorNote, Loading, Status } from "../components/ui";
+import { useCaps } from "../lib/caps";
 
 export function ProjectList({ client, selected, onSelect }: { client: ApiClient; selected: string | null; onSelect: (id: string) => void }) {
   const list = useLoad(() => client.projects(), [client]);
   const [creating, setCreating] = useState(false);
+  const { readOnly } = useCaps();
   return (
     <nav aria-label="Projects">
-      <div className="side-head"><h2>Projects</h2><button onClick={() => setCreating(true)} aria-label="New project">+ New</button></div>
+      <div className="side-head"><h2>Projects</h2>{!readOnly && <button onClick={() => setCreating(true)} aria-label="New project">+ New</button>}</div>
       {list.loading && <Loading what="projects" />}
       <ErrorNote error={list.error} />
       {list.data && list.data.projects.length === 0 && <p className="muted" style={{ color: "var(--nav-muted)", padding: ".4rem" }}>No projects yet. Create your first one.</p>}
@@ -63,7 +66,7 @@ export function NewProject({ client, onClose, onCreated }: { client: ApiClient; 
     if (out) onCreated(out.project_id);
   }
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label="New project">
+    <Modal label="New project" onClose={onClose}>
       <form onSubmit={submit}>
         <h3>New research project</h3>
         <ol className="steps" aria-label="Progress">{STEPS.map((s, i) => <li key={s} className={i < step ? "done" : ""} aria-current={i === step ? "step" : undefined}>{i + 1}. {s}</li>)}</ol>
@@ -107,6 +110,6 @@ export function NewProject({ client, onClose, onCreated }: { client: ApiClient; 
             : <button disabled={create.busy}>{create.busy ? "Creating…" : "Create"}</button>}
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }

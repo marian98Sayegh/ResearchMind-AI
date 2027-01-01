@@ -200,6 +200,12 @@ class Accounts:
                                "If it was not you, no action is needed.\n")
         return d
 
+    def signup_counts(self) -> tuple[int, int]:
+        """(accounts created in the last 24 h, accounts in total): what the hosted demo's sign-up ceilings are checked against."""
+        with self._tx() as c:
+            row = c.execute("SELECT count(*) FILTER (WHERE created_at > now() - interval '24 hours') AS day, count(*) AS total FROM users").fetchone()
+        return int(row["day"]), int(row["total"])
+
     def verify_email(self, token: str) -> None:
         with self._tx() as c:
             row = c.execute("UPDATE auth_tokens SET used_at = %s WHERE token_hash = %s AND purpose = 'verify_email' AND used_at IS NULL AND expires_at > %s "

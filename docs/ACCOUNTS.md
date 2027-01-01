@@ -28,6 +28,7 @@ Use `http://localhost:5173` for the dashboard (not 127.0.0.1): cookies are host-
 ## Email
 - `RM_MAIL_MODE=local_test` (default): messages are written to `.mailbox/*.json` (`RM_MAILBOX_DIR`); read them with `python scripts/dev_mailbox.py`. The API and UI report this as **simulated**; nothing is emailed.
 - `RM_MAIL_MODE=smtp`: needs `RM_SMTP_HOST`, `RM_SMTP_PORT`, `RM_MAIL_FROM`, `RM_SMTP_SECURITY` (starttls|ssl|none), optionally `RM_SMTP_USERNAME`/`RM_SMTP_PASSWORD` (env only). "Sent" means the server accepted the message. Failure returns 503 `email_delivery_failed`. **Real SMTP is not configured or approved here.**
+- `RM_MAIL_MODE=brevo_api`: needs `RM_BREVO_API_KEY` and `RM_MAIL_FROM` (env only). One HTTPS POST to Brevo's fixed transactional endpoint; "sent" means HTTP 201. Use it where SMTP ports are blocked (Render free tier). See docs/DEPLOYMENT.md, section 6b.
 - `RM_PUBLIC_APP_URL` builds links (`#/verify-email?token=`, `#/reset?token=`); must be https unless localhost.
 
 ## Migrating existing projects to an account

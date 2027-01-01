@@ -1,0 +1,32 @@
+name: Deployment config check
+# Builds the image and validates the deployment files. It deploys nothing and needs no credentials.
+on:
+  push:
+    paths: ["Dockerfile", "render.yaml", "frontend/vercel.json", "scripts/serve_cloud.py", "scripts/cloud_prepare.py", "backend/researchmind/cloud.py", ".github/workflows/deploy-check.yml"]
+  pull_request:
+    paths: ["Dockerfile", "render.yaml", "frontend/vercel.json", "scripts/serve_cloud.py", "scripts/cloud_prepare.py", "backend/researchmind/cloud.py"]
+permissions:
+  contents: read
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t researchmind-demo .
+      - name: The image refuses to start without the public-demo safety settings
+        run: |
+          set +e
+          out=$(docker run --rm -e RM_DEPLOY_MODE=public_demo researchmind-demo python scripts/serve_cloud.py 2>&1); code=$?
+          echo "$out"; test "$code" -ne 0 && echo "$out" | grep -q "refusing to start"
+      - name: The image holds no model runtime and no provider key
+        run: |
+          docker run --rm researchmind-demo sh -c 'pip list 2>/dev/null | grep -iE "^(anthropic|openai|ollama|langchain)" && exit 1 || exit 0'
+          docker run --rm researchmind-demo sh -c 'env | grep -E "API_KEY|SECRET|PASSWORD|DATABASE_URL" && exit 1 || exit 0'
+  config-files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: render.yaml and vercel.json are valid and carry no secret
+        run: python scripts/check_deploy_config.py
